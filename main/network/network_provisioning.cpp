@@ -139,6 +139,24 @@ bool save_credentials_from_body(const char *body)
         ESP_LOGW(TAG, "%s", PROVISIONING_EMPTY_SSID_LOG);
         return false;
     }
+    // If the user did not retype the WiFi password but kept the same SSID,
+    // fall back to the previously saved password. This lets a reconfigure
+    // that only changes timezone/city/host succeed without re-entering the
+    // WiFi secret every time.
+    if (fields.pass[0] == '\0') {
+        char stored_ssid[kNetworkWifiSsidLen] = {};
+        char stored_pass[kNetworkWifiPasswordLen] = {};
+        if (network_wifi_credentials_copy(stored_ssid, sizeof(stored_ssid),
+                                          stored_pass, sizeof(stored_pass)) &&
+            strncmp(stored_ssid, fields.ssid, sizeof(stored_ssid)) == 0) {
+            const size_t copy_len =
+                sizeof(fields.pass) < sizeof(stored_pass)
+                    ? sizeof(fields.pass)
+                    : sizeof(stored_pass);
+            memcpy(fields.pass, stored_pass, copy_len);
+            fields.pass[sizeof(fields.pass) - 1] = '\0';
+        }
+    }
     if (fields.api_key[0] == '\0') {
         (void)network_weather_api_key_snapshot(fields.api_key, sizeof(fields.api_key));
     }

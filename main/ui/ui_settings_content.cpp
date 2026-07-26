@@ -42,6 +42,7 @@ constexpr const char *kSettingsFactoryResetConfirmText = "确认恢复";
 constexpr const char *kSettingsFactoryResetText = "恢复出厂设置";
 constexpr const char *kSettingsSystemInfoText = "关于本机";
 constexpr const char *kSettingsCheckUpdateText = "检查更新";
+constexpr const char *kSettingsReconfigureText = "重新配置";
 constexpr const char *kSettingsSecondaryTexts[] = {
     kSettingsNetworkSyncTimeText,
     kSettingsNetworkSyncWeatherText,
@@ -66,6 +67,7 @@ constexpr const char *kSettingsSecondaryTexts[] = {
     kSettingsFactoryResetText,
     kSettingsSystemInfoText,
     kSettingsCheckUpdateText,
+    kSettingsReconfigureText,
 };
 constexpr const char *kSettingsContentLogTexts[] = {
     SETTINGS_SECONDARY_FORMAT_FAILED_FORMAT,
@@ -201,5 +203,8 @@ void populate_settings_secondary_items(
         set_secondary_text(secondary_items,
                            kSystemSettingsOtaItem,
                            kSettingsCheckUpdateText);
+        set_secondary_text(secondary_items,
+                           kSystemSettingsReconfigureItem,
+                           kSettingsReconfigureText);
     }
 }

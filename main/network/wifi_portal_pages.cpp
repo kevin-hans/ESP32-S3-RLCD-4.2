@@ -86,6 +86,10 @@ struct PortalPageTextWorkspace {
     char safe_extra[kPortalSaveExtraTextSize];
     char weather_city[kManualWeatherCityLen];
     char setup_ap_ssid[kWifiSetupApSsidTextLen];
+    char api_host[kNetworkWeatherApiHostLen];
+    char safe_api_host[kNetworkWeatherApiHostLen * 6 + 1];
+    char timezone[kNetworkTimezoneLen];
+    char safe_timezone[kNetworkTimezoneLen * 6 + 1];
 };
 
 // Synchronous URI handlers share the single HTTP server task, so page rendering
@@ -350,10 +354,14 @@ esp_err_t root_get_handler(httpd_req_t *req)
                                      sizeof(text.wifi_ssid));
     (void)wifi_setup_ap_ssid_snapshot(text.setup_ap_ssid,
                                       sizeof(text.setup_ap_ssid));
+    (void)network_weather_api_host_snapshot(text.api_host, sizeof(text.api_host));
+    network_timezone_snapshot(text.timezone, sizeof(text.timezone));
     html_escape(text.wifi_ssid, text.safe_ssid, sizeof(text.safe_ssid));
     html_escape(text.weather_city,
                 text.safe_weather_city,
                 sizeof(text.safe_weather_city));
+    html_escape(text.api_host, text.safe_api_host, sizeof(text.safe_api_host));
+    html_escape(text.timezone, text.safe_timezone, sizeof(text.safe_timezone));
     const WifiPortalSaveResult save_result = wifi_portal_save_result_load();
     const bool show_feedback = portal_save_result_is_visible(save_result);
     const char *feedback_open = save_result == WifiPortalSaveResult::kValidating
@@ -395,15 +403,17 @@ esp_err_t root_get_handler(httpd_req_t *req)
     html_append(html.data(), html.size(),
                 "<form method='post' action='/save' accept-charset='UTF-8' onsubmit='return beginSave(this)'>"
                 "<label>Wi-Fi 名称（SSID）</label><input name='ssid' placeholder='请选择或输入 Wi-Fi 名称' value='%s' autocomplete='off'>"
-                "<label>Wi-Fi 密码</label><input name='pass' placeholder='请输入 Wi-Fi 密码' type='password' autocomplete='current-password'>"
+                "<label>Wi-Fi 密码</label><input name='pass' placeholder='未换 SSID 可留空保留原密码' type='password' autocomplete='current-password'>"
                 "<label>和风天气 API 密钥</label><input name='api_key' placeholder='已有密钥时可留空，继续使用原密钥' value='' autocomplete='off'>"
-                "<label>和风天气 API Host</label><input name='api_host' placeholder='例如：xxxxxx.re.qweatherapi.com（在和风天气控制台查看）' value='' autocomplete='off'>"
-                "<label>时区（POSIX TZ）</label><input name='timezone' placeholder='中国 CST-8 / 日本 JST-9 / 韩国 KST-9 / 泰国 ICT-7 / UTC0' value='' autocomplete='off'>"
+                "<label>和风天气 API Host</label><input name='api_host' placeholder='例如：xxxxxx.re.qweatherapi.com（在和风天气控制台查看）' value='%s' autocomplete='off'>"
+                "<label>时区（POSIX TZ）</label><input name='timezone' placeholder='中国 CST-8 / 日本 JST-9 / 韩国 KST-9 / 泰国 ICT-7 / UTC0' value='%s' autocomplete='off'>"
                 "<label>天气城市（选填）</label><input name='weather_city' placeholder='例如：杭州；留空则根据公网 IP 自动定位' value='%s' autocomplete='off'>"
                 "<label for='manual_time'>离线日期和时间（选填）</label><input id='manual_time' name='manual_time' type='datetime-local' placeholder='连接 Wi-Fi 时可留空' aria-describedby='manual-time-hint'>"
                 "<p id='manual-time-hint' class='hint'>连接 Wi-Fi 时可以留空；仅离线使用时填写。</p>"
                 "<div class='actions'><button class='submit' type='submit'>保存并连接</button></div><p id='save-status' class='save-status' role='status' aria-live='polite'>正在保存设置并连接，请稍候…</p></form></div>",
                 text.safe_ssid,
+                text.safe_api_host,
+                text.safe_timezone,
                 text.safe_weather_city);
     append_wifi_scan_list(html.data(), html.size());
     html_append(html.data(), html.size(), "</main></body></html>");

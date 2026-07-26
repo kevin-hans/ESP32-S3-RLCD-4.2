@@ -553,6 +553,15 @@ void handle_system_settings_action(int selected)
             return;
         }
         ota_handle_info_key();
+    } else if (selected == kSystemSettingsReconfigureItem) {
+        // Re-enter the SoftAP captive-portal without wiping saved credentials.
+        // Existing WiFi/api_key/api_host/timezone/city are pre-populated in the
+        // form so the user can change one field without retyping everything.
+        if (!request_setup_portal_start()) {
+            set_settings_feedback(kSetupStartFailedFeedback, kSettingsFeedbackDefaultMs);
+            return;
+        }
+        set_settings_feedback(kOfflineSetupInstructionFeedback, kSettingsFeedbackInstructionMs);
     }
 }
 } // namespace

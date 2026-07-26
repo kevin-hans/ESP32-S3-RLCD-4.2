@@ -35,9 +35,10 @@ inline constexpr int kSystemSettingsNetworkDiagItem = 1;
 inline constexpr int kSystemSettingsFactoryResetItem = 2;
 inline constexpr int kSystemSettingsInfoItem = 3;
 inline constexpr int kSystemSettingsOtaItem = 4;
+inline constexpr int kSystemSettingsReconfigureItem = 5;
 inline constexpr int kSystemSettingsGridItemCount = 4;
 inline constexpr int kSystemSettingsSecondaryCount =
-    kSystemSettingsOtaItem + 1;
+    kSystemSettingsReconfigureItem + 1;
 
 enum SettingsSyncOp {
     kSettingsSyncNone = 0,
