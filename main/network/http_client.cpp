@@ -9,7 +9,6 @@
 #include "network_boot_sync.h"
 #include "network_gzip.h"
 #include "network_task_guards.h"
-#include "qweather_ca.h"
 #include "scoped_heap_buffer.h"
 #include "scoped_http_client.h"
 
@@ -33,8 +32,6 @@ constexpr const char *kHttpAcceptHeader = "application/json,text/plain,*/*";
 constexpr const char *kHttpAcceptEncodingHeaderName = "Accept-Encoding";
 constexpr const char *kHttpAcceptEncodingHeader = "identity";
 constexpr const char *kQweatherApiKeyHeader = "X-QW-Api-Key";
-constexpr const char *kQweatherGeoHost = "://geoapi.qweather.com/";
-constexpr const char *kQweatherDevHost = "://devapi.qweather.com/";
 constexpr const char *kHttpPreviewDefaultStage = "http";
 constexpr const char *kHttpDecodeInvalidArgLog = "decode http body invalid arg";
 constexpr const char *kHttpGetInvalidArgLog = "http get invalid arg";
@@ -99,13 +96,6 @@ static_assert(kHttpPreviewBufferSize == kHttpPreviewMaxChars + kCStringTerminato
     "http response truncated status=%d content_len=%lld received=%u buffer=%u overflow=%d"
 #define HTTP_GET_OK_FORMAT "http get ok status=%d len=%u gzip=%d"
 #define HTTP_SET_HEADER_FAILED_FORMAT "http set header failed name=%s err=%s"
-
-bool is_qweather_url(const char *url)
-{
-    return url &&
-           (strstr(url, kQweatherGeoHost) ||
-            strstr(url, kQweatherDevHost));
-}
 
 bool http_status_ok(int status)
 {
@@ -281,11 +271,7 @@ esp_err_t http_get_text(const char *url, char *out, size_t out_len, const char *
     config.event_handler = http_event_handler;
     config.user_data = &buffer;
     config.timeout_ms = timeout_ms;
-    if (is_qweather_url(url)) {
-        config.cert_pem = kQweatherCaDvR36Pem;
-    } else {
-        config.crt_bundle_attach = esp_crt_bundle_attach;
-    }
+    config.crt_bundle_attach = esp_crt_bundle_attach;
     esp_err_t err = ESP_FAIL;
     int status = 0;
     int64_t content_length = 0;

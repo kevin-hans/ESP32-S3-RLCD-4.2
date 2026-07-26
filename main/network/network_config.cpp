@@ -32,13 +32,12 @@
 #include <esp_log.h>
 
 using network_config_nvs::commit_nvs_if_changed;
-using network_config_nvs::erase_nvs_key_if_present;
 using network_config_nvs::ScopedNvsHandle;
 using network_config_nvs::write_changed_nvs_string;
 using network_config_nvs::write_changed_nvs_u8;
 using network_page_storage::kPageMaskV5Key;
-using network_config_keys::kLegacyApiHostKey;
 using network_config_keys::kOfflineModeKey;
+using network_config_keys::kWeatherApiHostKey;
 using network_config_keys::kWeatherApiKeyKey;
 using network_config_keys::kWifiPassKey;
 using network_config_keys::kWifiSsidKey;
@@ -53,9 +52,11 @@ constexpr const char *kNvsActionClearingWeatherCity = "clearing weather city";
 constexpr const char *kNvsActionClearingConfig = "clearing config";
 constexpr const char *kEmptyWifiSsidSaveLog = "skip saving empty wifi ssid";
 constexpr const char *kInvalidWeatherCitySaveLog = "skip saving invalid weather city";
-constexpr size_t kSavedConfigScratchLen = kNetworkWeatherApiKeyLen;
+constexpr size_t kSavedConfigScratchLen =
+    kNetworkWeatherApiKeyLen > kNetworkWeatherApiHostLen
+        ? kNetworkWeatherApiKeyLen
+        : kNetworkWeatherApiHostLen;
 #define NVS_SAVE_OFFLINE_MODE_FAILED_FORMAT "nvs save offline mode failed: %s"
-#define NVS_ERASE_LEGACY_API_HOST_FAILED_FORMAT "nvs erase legacy api host failed while saving config: %s"
 #define NVS_SAVE_CONFIG_FAILED_FORMAT "nvs save config failed: %s"
 #define NVS_SAVE_WEATHER_CITY_FAILED_FORMAT "nvs save weather city failed: %s"
 #define NVS_CLEAR_WEATHER_CITY_FAILED_FORMAT "nvs clear weather city failed: %s"
@@ -194,16 +195,20 @@ static void reset_saved_config_runtime_state()
 static void apply_saved_config_runtime_state(const char *ssid,
                                              const char *pass,
                                              const char *api_key,
+                                             const char *api_host,
                                              const char *weather_city)
 {
     const char *saved_ssid = cstr_or_empty(ssid);
     const char *saved_password = cstr_or_empty(pass);
     const char *saved_api_key = cstr_or_empty(api_key);
+    const char *saved_api_host = cstr_or_empty(api_host);
     network_credentials_store(saved_ssid,
                               saved_password,
                               saved_api_key,
+                              saved_api_host,
                               saved_ssid[0] != '\0',
-                              saved_api_key[0] != '\0');
+                              saved_api_key[0] != '\0',
+                              saved_api_host[0] != '\0');
     manual_weather_city_store(weather_city);
 }
 
@@ -211,6 +216,7 @@ static esp_err_t write_saved_config_nvs(nvs_handle_t nvs,
                                         const char *ssid,
                                         const char *pass,
                                         const char *api_key,
+                                        const char *api_host,
                                         const char *city,
                                         bool *changed)
 {
@@ -244,6 +250,14 @@ static esp_err_t write_saved_config_nvs(nvs_handle_t nvs,
                                    sizeof(scratch),
                                    &item_changed);
     any_changed = any_changed || item_changed;
+    err = write_changed_nvs_string(nvs,
+                                   err,
+                                   kWeatherApiHostKey,
+                                   api_host,
+                                   scratch,
+                                   sizeof(scratch),
+                                   &item_changed);
+    any_changed = any_changed || item_changed;
     err = network_weather_city_storage::write_provisioned_city(
         nvs, err, city, &item_changed);
     any_changed = any_changed || item_changed;
@@ -251,21 +265,17 @@ static esp_err_t write_saved_config_nvs(nvs_handle_t nvs,
     // changes in this transaction so a later NVS write cannot leave them out of sync.
     err = write_changed_nvs_u8(nvs, err, kOfflineModeKey, 0, &item_changed);
     any_changed = any_changed || item_changed;
-    bool legacy_erased = false;
-    esp_err_t legacy_erase_err = erase_nvs_key_if_present(
-        nvs, kLegacyApiHostKey, &legacy_erased);
-    if (legacy_erase_err != ESP_OK) {
-        ESP_LOGW(TAG, NVS_ERASE_LEGACY_API_HOST_FAILED_FORMAT,
-                 esp_err_to_name(legacy_erase_err));
-    }
-    any_changed = any_changed || legacy_erased;
     if (err == ESP_OK && changed) {
         *changed = any_changed;
     }
     return err;
 }
 
-bool save_config(const char *ssid, const char *pass, const char *api_key, const char *weather_city)
+bool save_config(const char *ssid,
+                 const char *pass,
+                 const char *api_key,
+                 const char *api_host,
+                 const char *weather_city)
 {
     if (!ssid || ssid[0] == '\0') {
         ESP_LOGW(TAG, "%s", kEmptyWifiSsidSaveLog);
@@ -276,6 +286,9 @@ bool save_config(const char *ssid, const char *pass, const char *api_key, const 
     }
     if (!api_key) {
         api_key = "";
+    }
+    if (!api_host) {
+        api_host = "";
     }
     char city[kManualWeatherCityLen] = {};
     copy_trimmed_weather_city(city, sizeof(city), weather_city);
@@ -289,14 +302,14 @@ bool save_config(const char *ssid, const char *pass, const char *api_key, const 
         return false;
     }
     bool changed = false;
-    err = write_saved_config_nvs(nvs.get(), ssid, pass, api_key, city, &changed);
+    err = write_saved_config_nvs(nvs.get(), ssid, pass, api_key, api_host, city, &changed);
     err = commit_nvs_if_changed(nvs.get(), err, changed);
     nvs.close();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, NVS_SAVE_CONFIG_FAILED_FORMAT, esp_err_to_name(err));
         return false;
     }
-    apply_saved_config_runtime_state(ssid, pass, api_key, city);
+    apply_saved_config_runtime_state(ssid, pass, api_key, api_host, city);
     offline_mode_enabled_store(false);
     xiaozhi_ai_notify_network_configuration_changed();
     return true;

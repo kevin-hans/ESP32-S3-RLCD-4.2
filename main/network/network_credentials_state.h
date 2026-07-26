@@ -6,10 +6,12 @@
 inline constexpr size_t kNetworkWifiSsidLen = 33;
 inline constexpr size_t kNetworkWifiPasswordLen = 65;
 inline constexpr size_t kNetworkWeatherApiKeyLen = 96;
+inline constexpr size_t kNetworkWeatherApiHostLen = 64;
 
 struct NetworkCredentialsAvailability {
     bool wifi_configured = false;
     bool weather_api_key_configured = false;
+    bool weather_api_host_configured = false;
 };
 
 bool network_credentials_state_init();
@@ -23,11 +25,15 @@ NetworkCredentialsAvailability network_credentials_availability();
 void network_credentials_store(const char *ssid,
                                const char *password,
                                const char *weather_api_key,
+                               const char *weather_api_host,
                                bool wifi_configured,
-                               bool weather_api_key_configured);
+                               bool weather_api_key_configured,
+                               bool weather_api_host_configured);
 void network_credentials_clear();
 bool network_wifi_credentials_configured();
 bool network_weather_api_key_configured();
+bool network_weather_api_host_configured();
 bool network_all_online_credentials_configured();
 bool network_wifi_ssid_snapshot(char *out, size_t out_len);
 bool network_weather_api_key_snapshot(char *out, size_t out_len);
+bool network_weather_api_host_snapshot(char *out, size_t out_len);

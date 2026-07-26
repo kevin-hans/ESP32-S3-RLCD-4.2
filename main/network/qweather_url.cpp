@@ -2,16 +2,15 @@
 #include "qweather_url.h"
 
 #include "app_text_format.h"
+#include "network_credentials_state.h"
 #include "network_url.h"
 
 #include <stdarg.h>
 #include <stdio.h>
 
 namespace {
-constexpr const char *kApiHost = "devapi.qweather.com";
-constexpr const char *kGeoApiHost = "geoapi.qweather.com";
 constexpr const char *kCityLookupUrlFormat =
-    "https://geoapi.qweather.com/v2/city/lookup?location=%s&number=1&range=cn&lang=zh";
+    "https://%s/geo/v2/city/lookup?location=%s&number=1&lang=zh";
 constexpr const char *kAlertUrlFormat =
     "https://%s/weatheralert/v1/current/%s/%s?lang=zh&localTime=true";
 constexpr const char *kNowUrlFormat =
@@ -22,21 +21,28 @@ constexpr const char *kAirUrlFormat =
     "https://%s/v7/air/now?location=%s&lang=zh";
 constexpr size_t kMaximumFormattedIntSize = 12;
 
-static_assert(sizeof(kCityLookupUrlFormat) + kQweatherEncodedLocationSize <=
-                  kQweatherRequestUrlSize,
-              "QWeather city URL workspace must fit the maximum encoded location");
-static_assert(sizeof(kNowUrlFormat) + sizeof(kApiHost) +
+// Runtime host buffer: filled per call from network_credentials_state.
+// HTTP QWeather calls are serialized under NetworkHttpTransactionGuard, so a
+// single static buffer is safe against races with concurrent URL builds.
+static char s_api_host_buffer[kNetworkWeatherApiHostLen] = {};
+static char s_geo_host_buffer[kNetworkWeatherApiHostLen] = {};
+
+static_assert(sizeof(kCityLookupUrlFormat) + kNetworkWeatherApiHostLen +
                       kQweatherEncodedLocationSize <=
                   kQweatherRequestUrlSize,
-              "QWeather current URL workspace must fit the maximum encoded location");
-static_assert(sizeof(kDailyUrlFormat) + sizeof(kApiHost) +
+              "QWeather city URL workspace must fit host and encoded location");
+static_assert(sizeof(kNowUrlFormat) + kNetworkWeatherApiHostLen +
+                      kQweatherEncodedLocationSize <=
+                  kQweatherRequestUrlSize,
+              "QWeather current URL workspace must fit host and encoded location");
+static_assert(sizeof(kDailyUrlFormat) + kNetworkWeatherApiHostLen +
                       kQweatherEncodedLocationSize + kMaximumFormattedIntSize <=
                   kQweatherRequestUrlSize,
-              "QWeather daily URL workspace must fit the maximum encoded location");
-static_assert(sizeof(kAirUrlFormat) + sizeof(kApiHost) +
+              "QWeather daily URL workspace must fit host and encoded location");
+static_assert(sizeof(kAirUrlFormat) + kNetworkWeatherApiHostLen +
                       kQweatherEncodedLocationSize <=
                   kQweatherRequestUrlSize,
-              "QWeather air URL workspace must fit the maximum encoded location");
+              "QWeather air URL workspace must fit host and encoded location");
 
 QweatherUrlStatus format_url(char *out, size_t out_len, const char *format, ...)
 {
@@ -87,12 +93,17 @@ static_assert(kQweatherEncodedLocationSize > 1,
 
 const char *qweather_api_host()
 {
-    return kApiHost;
+    (void)network_weather_api_host_snapshot(s_api_host_buffer,
+                                            sizeof(s_api_host_buffer));
+    return s_api_host_buffer;
 }
 
 const char *qweather_geo_api_host()
 {
-    return kGeoApiHost;
+    // Personal QWeather API Host handles both weather and geo endpoints.
+    (void)network_weather_api_host_snapshot(s_geo_host_buffer,
+                                            sizeof(s_geo_host_buffer));
+    return s_geo_host_buffer;
 }
 
 QweatherUrlStatus build_qweather_city_lookup_url(char *out,
@@ -106,7 +117,7 @@ QweatherUrlStatus build_qweather_city_lookup_url(char *out,
     if (status != kQweatherUrlOk) {
         return status;
     }
-    return format_url(out, out_len, kCityLookupUrlFormat, encoded_location);
+    return format_url(out, out_len, kCityLookupUrlFormat, qweather_geo_api_host(), encoded_location);
 }
 
 QweatherUrlStatus build_qweather_alert_url(char *out,
