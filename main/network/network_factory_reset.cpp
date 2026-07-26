@@ -19,6 +19,7 @@ using network_chime_storage::kHourlyAllDayKey;
 using network_chime_storage::kHourlyChimeKey;
 using network_config_keys::kWeatherApiHostKey;
 using network_config_keys::kOfflineModeKey;
+using network_config_keys::kTimezoneKey;
 using network_config_keys::kWeatherApiKeyKey;
 using network_config_keys::kWifiPassKey;
 using network_config_keys::kWifiSsidKey;
@@ -47,6 +48,7 @@ constexpr const char *kSavedConfigKeys[] = {
     kManualWeatherCityKey,
     kIgnoredAssetWeatherCityKey,
     kWeatherApiHostKey,
+    kTimezoneKey,
     kOfflineModeKey,
     kHourlyChimeKey,
     kHourlyAllDayKey,
@@ -66,7 +68,7 @@ constexpr const char *kSavedConfigKeys[] = {
     kGalleryRotationKey,
 };
 
-static_assert(array_count(kSavedConfigKeys) == 23,
+static_assert(array_count(kSavedConfigKeys) == 24,
               "factory reset key registry count changed; update its host test");
 static_assert(cstr_array_nonempty(kSavedConfigKeys),
               "factory reset config keys must be non-empty");
@@ -84,6 +86,8 @@ static_assert(cstr_array_contains(kSavedConfigKeys, kIgnoredAssetWeatherCityKey)
               "factory reset must clear ignored asset weather city");
 static_assert(cstr_array_contains(kSavedConfigKeys, kWeatherApiHostKey),
               "factory reset must clear weather API host");
+static_assert(cstr_array_contains(kSavedConfigKeys, kTimezoneKey),
+              "factory reset must clear timezone");
 static_assert(cstr_array_contains(kSavedConfigKeys, kOfflineModeKey),
               "factory reset must clear offline mode");
 static_assert(cstr_array_contains(kSavedConfigKeys, kHourlyChimeKey),

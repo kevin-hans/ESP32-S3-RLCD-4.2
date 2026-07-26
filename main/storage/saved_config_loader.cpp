@@ -31,6 +31,7 @@ using network_config_nvs::ScopedNvsHandle;
 using network_page_storage::read_saved_page_mask;
 using network_page_storage::read_saved_page_order;
 using network_config_keys::kOfflineModeKey;
+using network_config_keys::kTimezoneKey;
 using network_config_keys::kWeatherApiHostKey;
 using network_config_keys::kWeatherApiKeyKey;
 using network_config_keys::kWifiPassKey;
@@ -57,10 +58,12 @@ struct LoadedSavedConfig {
     esp_err_t pass_err;
     esp_err_t key_err;
     esp_err_t host_err;
+    esp_err_t timezone_err;
     char wifi_ssid[kNetworkWifiSsidLen];
     char wifi_password[kNetworkWifiPasswordLen];
     char weather_api_key[kNetworkWeatherApiKeyLen];
     char weather_api_host[kNetworkWeatherApiHostLen];
+    char timezone[kNetworkTimezoneLen];
     uint8_t chime;
     uint8_t all_day;
     uint8_t volume;
@@ -143,6 +146,7 @@ void initialize_loaded_saved_config(LoadedSavedConfig *loaded)
     loaded->pass_err = ESP_FAIL;
     loaded->key_err = ESP_FAIL;
     loaded->host_err = ESP_FAIL;
+    loaded->timezone_err = ESP_FAIL;
     loaded->volume = chime_settings::kDefaultVolumePercent;
     loaded->page_mask = kPageMaskV5KnownBits;
     loaded->xiaozhi_auto_return = kDefaultXiaozhiAutoReturnEnabled ? 1 : 0;
@@ -163,6 +167,8 @@ void read_saved_config(nvs_handle_t nvs, LoadedSavedConfig *loaded)
         nvs, kWeatherApiKeyKey, loaded->weather_api_key, sizeof(loaded->weather_api_key));
     loaded->host_err = read_nvs_string(
         nvs, kWeatherApiHostKey, loaded->weather_api_host, sizeof(loaded->weather_api_host));
+    loaded->timezone_err = read_nvs_string(
+        nvs, kTimezoneKey, loaded->timezone, sizeof(loaded->timezone));
     network_chime_storage::StoredChimeSettings chime =
         network_chime_storage::read(nvs, chime_settings::kDefaultVolumePercent);
     loaded->chime = chime.enabled;
@@ -190,13 +196,18 @@ bool apply_loaded_config(const LoadedSavedConfig &loaded)
                                         loaded.weather_api_key[0] != '\0';
     const bool weather_host_configured = loaded.host_err == ESP_OK &&
                                          loaded.weather_api_host[0] != '\0';
+    const bool timezone_configured = loaded.timezone_err == ESP_OK &&
+                                     loaded.timezone[0] != '\0';
     network_credentials_store(loaded.wifi_ssid,
                               loaded.wifi_password,
                               loaded.weather_api_key,
                               loaded.weather_api_host,
+                              loaded.timezone,
                               wifi_configured,
                               weather_key_configured,
-                              weather_host_configured);
+                              weather_host_configured,
+                              timezone_configured);
+    network_apply_timezone();
     manual_weather_city_store(loaded.manual_weather_city);
     ChimeRuntimeSnapshot chime = {
         nvs_u8_to_bool(loaded.chime),

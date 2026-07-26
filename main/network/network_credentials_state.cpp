@@ -7,20 +7,25 @@
 
 #include <atomic>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 namespace {
 constexpr uint8_t kWifiConfiguredMask = 1U << 0;
 constexpr uint8_t kWeatherApiKeyConfiguredMask = 1U << 1;
 constexpr uint8_t kWeatherApiHostConfiguredMask = 1U << 2;
+constexpr uint8_t kTimezoneConfiguredMask = 1U << 3;
 struct NetworkCredentialsState {
     char wifi_ssid[kNetworkWifiSsidLen] = {};
     char wifi_password[kNetworkWifiPasswordLen] = {};
     char weather_api_key[kNetworkWeatherApiKeyLen] = {};
     char weather_api_host[kNetworkWeatherApiHostLen] = {};
+    char timezone[kNetworkTimezoneLen] = {};
     bool wifi_configured = false;
     bool weather_api_key_configured = false;
     bool weather_api_host_configured = false;
+    bool timezone_configured = false;
 };
 StaticTaskMutex s_credentials_mutex;
 EXT_RAM_BSS_ATTR NetworkCredentialsState s_credentials = {};
@@ -31,6 +36,10 @@ static_assert((kWifiConfiguredMask & kWeatherApiKeyConfiguredMask) == 0,
 static_assert((kWifiConfiguredMask & kWeatherApiHostConfiguredMask) == 0,
               "credential availability flags must not overlap");
 static_assert((kWeatherApiKeyConfiguredMask & kWeatherApiHostConfiguredMask) == 0,
+              "credential availability flags must not overlap");
+static_assert((kTimezoneConfiguredMask & (kWifiConfiguredMask |
+                                          kWeatherApiKeyConfiguredMask |
+                                          kWeatherApiHostConfiguredMask)) == 0,
               "credential availability flags must not overlap");
 
 uint8_t credentials_availability_mask(const NetworkCredentialsState &credentials)
@@ -44,6 +53,9 @@ uint8_t credentials_availability_mask(const NetworkCredentialsState &credentials
     }
     if (credentials.weather_api_host_configured) {
         mask |= kWeatherApiHostConfiguredMask;
+    }
+    if (credentials.timezone_configured) {
+        mask |= kTimezoneConfiguredMask;
     }
     return mask;
 }
@@ -127,6 +139,7 @@ NetworkCredentialsAvailability network_credentials_availability()
         (mask & kWifiConfiguredMask) != 0,
         (mask & kWeatherApiKeyConfiguredMask) != 0,
         (mask & kWeatherApiHostConfiguredMask) != 0,
+        (mask & kTimezoneConfiguredMask) != 0,
     };
     return availability;
 }
@@ -135,14 +148,17 @@ void network_credentials_store(const char *ssid,
                                const char *password,
                                const char *weather_api_key,
                                const char *weather_api_host,
+                               const char *timezone,
                                bool wifi_configured,
                                bool weather_api_key_configured,
-                               bool weather_api_host_configured)
+                               bool weather_api_host_configured,
+                               bool timezone_configured)
 {
     const char *ssid_source = ssid ? ssid : "";
     const char *password_source = password ? password : "";
     const char *api_key_source = weather_api_key ? weather_api_key : "";
     const char *api_host_source = weather_api_host ? weather_api_host : "";
+    const char *timezone_source = timezone ? timezone : "";
     const size_t ssid_length =
         strnlen(ssid_source, kNetworkWifiSsidLen - 1);
     const size_t password_length =
@@ -151,6 +167,8 @@ void network_credentials_store(const char *ssid,
         strnlen(api_key_source, kNetworkWeatherApiKeyLen - 1);
     const size_t api_host_length =
         strnlen(api_host_source, kNetworkWeatherApiHostLen - 1);
+    const size_t timezone_length =
+        strnlen(timezone_source, kNetworkTimezoneLen - 1);
 
     ScopedSemaphoreLock state_lock(s_credentials_mutex);
     if (!state_lock) {
@@ -161,11 +179,14 @@ void network_credentials_store(const char *ssid,
     memcpy(s_credentials.wifi_password, password_source, password_length);
     memcpy(s_credentials.weather_api_key, api_key_source, api_key_length);
     memcpy(s_credentials.weather_api_host, api_host_source, api_host_length);
+    memcpy(s_credentials.timezone, timezone_source, timezone_length);
     s_credentials.wifi_configured = wifi_configured && ssid_length > 0;
     s_credentials.weather_api_key_configured =
         weather_api_key_configured && api_key_length > 0;
     s_credentials.weather_api_host_configured =
         weather_api_host_configured && api_host_length > 0;
+    s_credentials.timezone_configured =
+        timezone_configured && timezone_length > 0;
     s_credentials_availability_mask.store(
         credentials_availability_mask(s_credentials),
         std::memory_order_release);
@@ -173,7 +194,7 @@ void network_credentials_store(const char *ssid,
 
 void network_credentials_clear()
 {
-    network_credentials_store("", "", "", "", false, false, false);
+    network_credentials_store("", "", "", "", "", false, false, false, false);
 }
 
 bool network_wifi_credentials_configured()
@@ -213,4 +234,48 @@ bool network_weather_api_host_snapshot(char *out, size_t out_len)
 {
     return copy_field_snapshot(
         out, out_len, s_credentials.weather_api_host, s_credentials.weather_api_host_configured);
+}
+
+bool network_timezone_configured()
+{
+    return network_credentials_availability().timezone_configured;
+}
+
+void network_timezone_snapshot(char *out, size_t out_len)
+{
+    if (!out || out_len == 0) {
+        return;
+    }
+    out[0] = '\0';
+    {
+        ScopedSemaphoreLock state_lock(s_credentials_mutex);
+        if (state_lock && s_credentials.timezone_configured &&
+            s_credentials.timezone[0] != '\0') {
+            const size_t copy_len =
+                out_len < kNetworkTimezoneLen ? out_len : kNetworkTimezoneLen;
+            memcpy(out, s_credentials.timezone, copy_len);
+            out[out_len - 1] = '\0';
+            if (out[0] != '\0') {
+                return;
+            }
+        }
+    }
+    const size_t default_len = strlen(kNetworkTimezoneDefault);
+    if (default_len + 1 <= out_len) {
+        memcpy(out, kNetworkTimezoneDefault, default_len + 1);
+    } else {
+        out[0] = '\0';
+    }
+}
+
+void network_apply_timezone()
+{
+    char tz[kNetworkTimezoneLen] = {};
+    network_timezone_snapshot(tz, sizeof(tz));
+    if (tz[0] == '\0') {
+        setenv("TZ", kNetworkTimezoneDefault, 1);
+    } else {
+        setenv("TZ", tz, 1);
+    }
+    tzset();
 }

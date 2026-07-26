@@ -13,7 +13,8 @@ constexpr size_t max_size(size_t a, size_t b)
 constexpr size_t kMaxProvisioningFormFieldSize =
     max_size(max_size(max_size(kProvisioningManualTimeFieldSize, kProvisioningSsidFieldSize),
                       max_size(kProvisioningPasswordFieldSize, kProvisioningApiKeyFieldSize)),
-             max_size(kProvisioningApiHostFieldSize, kProvisioningWeatherCityFieldSize));
+             max_size(max_size(kProvisioningApiHostFieldSize, kProvisioningTimezoneFieldSize),
+                      kProvisioningWeatherCityFieldSize));
 constexpr const char *kFormManualTimeKey = "manual_time";
 constexpr const char *kFormManualTimeFallbackKey = "datetime";
 constexpr const char *kFormSsidKey = "ssid";
@@ -23,6 +24,8 @@ constexpr const char *kFormApiKeyKey = "api_key";
 constexpr const char *kFormApiKeyFallbackKey = "weather";
 constexpr const char *kFormApiHostKey = "api_host";
 constexpr const char *kFormApiHostFallbackKey = "host";
+constexpr const char *kFormTimezoneKey = "timezone";
+constexpr const char *kFormTimezoneFallbackKey = "tz";
 constexpr const char *kFormWeatherCityKey = "weather_city";
 constexpr const char *kFormWeatherCityFallbackKey = "city";
 void form_value_fallback_trimmed(const char *body,
@@ -42,6 +45,7 @@ static_assert(kProvisioningSsidFieldSize > 1, "setup SSID field must fit text an
 static_assert(kProvisioningPasswordFieldSize > 1, "setup password field must fit text and NUL");
 static_assert(kProvisioningApiKeyFieldSize > 1, "setup API key field must fit text and NUL");
 static_assert(kProvisioningApiHostFieldSize > 1, "setup API host field must fit text and NUL");
+static_assert(kProvisioningTimezoneFieldSize > 1, "setup timezone field must fit text and NUL");
 static_assert(kProvisioningWeatherCityFieldSize == kManualWeatherCityLen,
               "setup weather city field must match runtime city buffer");
 } // namespace
@@ -63,6 +67,11 @@ void read_provisioning_form_fields(const char *body, ProvisioningFormFields *fie
                                 kFormApiHostFallbackKey,
                                 fields->api_host,
                                 sizeof(fields->api_host));
+    form_value_fallback_trimmed(body,
+                                kFormTimezoneKey,
+                                kFormTimezoneFallbackKey,
+                                fields->timezone,
+                                sizeof(fields->timezone));
     form_value_fallback_trimmed(body,
                                 kFormWeatherCityKey,
                                 kFormWeatherCityFallbackKey,

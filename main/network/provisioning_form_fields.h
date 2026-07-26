@@ -10,6 +10,7 @@ inline constexpr size_t kProvisioningSsidFieldSize = 33;
 inline constexpr size_t kProvisioningPasswordFieldSize = 65;
 inline constexpr size_t kProvisioningApiKeyFieldSize = 96;
 inline constexpr size_t kProvisioningApiHostFieldSize = 96;
+inline constexpr size_t kProvisioningTimezoneFieldSize = 48;
 inline constexpr size_t kProvisioningWeatherCityFieldSize = kManualWeatherCityLen;
 
 struct ProvisioningFormFields {
@@ -17,6 +18,7 @@ struct ProvisioningFormFields {
     char pass[kProvisioningPasswordFieldSize] = {};
     char api_key[kProvisioningApiKeyFieldSize] = {};
     char api_host[kProvisioningApiHostFieldSize] = {};
+    char timezone[kProvisioningTimezoneFieldSize] = {};
     char weather_city[kProvisioningWeatherCityFieldSize] = {};
 };
 

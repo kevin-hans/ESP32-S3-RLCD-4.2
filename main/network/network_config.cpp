@@ -37,6 +37,7 @@ using network_config_nvs::write_changed_nvs_string;
 using network_config_nvs::write_changed_nvs_u8;
 using network_page_storage::kPageMaskV5Key;
 using network_config_keys::kOfflineModeKey;
+using network_config_keys::kTimezoneKey;
 using network_config_keys::kWeatherApiHostKey;
 using network_config_keys::kWeatherApiKeyKey;
 using network_config_keys::kWifiPassKey;
@@ -196,19 +197,24 @@ static void apply_saved_config_runtime_state(const char *ssid,
                                              const char *pass,
                                              const char *api_key,
                                              const char *api_host,
+                                             const char *timezone,
                                              const char *weather_city)
 {
     const char *saved_ssid = cstr_or_empty(ssid);
     const char *saved_password = cstr_or_empty(pass);
     const char *saved_api_key = cstr_or_empty(api_key);
     const char *saved_api_host = cstr_or_empty(api_host);
+    const char *saved_timezone = cstr_or_empty(timezone);
     network_credentials_store(saved_ssid,
                               saved_password,
                               saved_api_key,
                               saved_api_host,
+                              saved_timezone,
                               saved_ssid[0] != '\0',
                               saved_api_key[0] != '\0',
-                              saved_api_host[0] != '\0');
+                              saved_api_host[0] != '\0',
+                              saved_timezone[0] != '\0');
+    network_apply_timezone();
     manual_weather_city_store(weather_city);
 }
 
@@ -217,6 +223,7 @@ static esp_err_t write_saved_config_nvs(nvs_handle_t nvs,
                                         const char *pass,
                                         const char *api_key,
                                         const char *api_host,
+                                        const char *timezone,
                                         const char *city,
                                         bool *changed)
 {
@@ -258,6 +265,14 @@ static esp_err_t write_saved_config_nvs(nvs_handle_t nvs,
                                    sizeof(scratch),
                                    &item_changed);
     any_changed = any_changed || item_changed;
+    err = write_changed_nvs_string(nvs,
+                                   err,
+                                   kTimezoneKey,
+                                   timezone,
+                                   scratch,
+                                   sizeof(scratch),
+                                   &item_changed);
+    any_changed = any_changed || item_changed;
     err = network_weather_city_storage::write_provisioned_city(
         nvs, err, city, &item_changed);
     any_changed = any_changed || item_changed;
@@ -275,6 +290,7 @@ bool save_config(const char *ssid,
                  const char *pass,
                  const char *api_key,
                  const char *api_host,
+                 const char *timezone,
                  const char *weather_city)
 {
     if (!ssid || ssid[0] == '\0') {
@@ -290,6 +306,9 @@ bool save_config(const char *ssid,
     if (!api_host) {
         api_host = "";
     }
+    if (!timezone) {
+        timezone = "";
+    }
     char city[kManualWeatherCityLen] = {};
     copy_trimmed_weather_city(city, sizeof(city), weather_city);
     if (!is_weather_city_input_valid(city)) {
@@ -302,14 +321,14 @@ bool save_config(const char *ssid,
         return false;
     }
     bool changed = false;
-    err = write_saved_config_nvs(nvs.get(), ssid, pass, api_key, api_host, city, &changed);
+    err = write_saved_config_nvs(nvs.get(), ssid, pass, api_key, api_host, timezone, city, &changed);
     err = commit_nvs_if_changed(nvs.get(), err, changed);
     nvs.close();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, NVS_SAVE_CONFIG_FAILED_FORMAT, esp_err_to_name(err));
         return false;
     }
-    apply_saved_config_runtime_state(ssid, pass, api_key, api_host, city);
+    apply_saved_config_runtime_state(ssid, pass, api_key, api_host, timezone, city);
     offline_mode_enabled_store(false);
     xiaozhi_ai_notify_network_configuration_changed();
     return true;

@@ -360,8 +360,8 @@ extern "C" void app_main(void)
 
     (void)load_saved_config();
     Rtc_Setup(&i2c, 0x51);
-    setenv("TZ", "CST-8", 1);
-    tzset();
+    // TZ is applied by load_saved_config() via network_apply_timezone(); no
+    // hardcoded setenv here so user-configured timezone survives boot.
     restore_system_time_from_rtc();
     init_shtc3_sensor(i2c);
     sample_battery();

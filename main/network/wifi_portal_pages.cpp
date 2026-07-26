@@ -398,6 +398,7 @@ esp_err_t root_get_handler(httpd_req_t *req)
                 "<label>Wi-Fi 密码</label><input name='pass' placeholder='请输入 Wi-Fi 密码' type='password' autocomplete='current-password'>"
                 "<label>和风天气 API 密钥</label><input name='api_key' placeholder='已有密钥时可留空，继续使用原密钥' value='' autocomplete='off'>"
                 "<label>和风天气 API Host</label><input name='api_host' placeholder='例如：xxxxxx.re.qweatherapi.com（在和风天气控制台查看）' value='' autocomplete='off'>"
+                "<label>时区（POSIX TZ）</label><input name='timezone' placeholder='中国 CST-8 / 日本 JST-9 / 韩国 KST-9 / 泰国 ICT-7 / UTC0' value='' autocomplete='off'>"
                 "<label>天气城市（选填）</label><input name='weather_city' placeholder='例如：杭州；留空则根据公网 IP 自动定位' value='%s' autocomplete='off'>"
                 "<label for='manual_time'>离线日期和时间（选填）</label><input id='manual_time' name='manual_time' type='datetime-local' placeholder='连接 Wi-Fi 时可留空' aria-describedby='manual-time-hint'>"
                 "<p id='manual-time-hint' class='hint'>连接 Wi-Fi 时可以留空；仅离线使用时填写。</p>"
