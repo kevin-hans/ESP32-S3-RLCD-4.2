@@ -44,7 +44,7 @@ Depending on the page, the status area shows date, weekday, battery, Wi-Fi, remi
 - During automatic startup weather or daily-saying refresh, insufficient contiguous memory keeps the task pending and gradually extends checks through approximately 10, 20, 40, and 60 seconds, capped at once per minute. Manual synchronization, setup validation, and on-demand refresh after entering the related page are not blocked by this background delay.
 - Current weather, alerts, forecasts, and air quality are published as one consistent snapshot. If an extended endpoint temporarily fails, cached extended data is retained only when the location is unchanged. After a city or IP-location change, forecast and air-quality data from the previous location are not mixed with the new current conditions.
 - **Sound icon:** shown when an hourly or all-day reminder is enabled.
-- **Alarm icon:** shown while the one-shot alarm is enabled.
+- **Alarm icon:** shown while any alarm is enabled or a countdown is running.
 - Every work page uses the same date, local sensor, minute-time, sound, Wi-Fi, and alarm state sources through one per-page status-bar registry. The Wi-Fi icon directly reflects the actual radio state. Internally, each page now declares the network state it needs instead of receiving it through the shared UI header; switching pages or rebuilding the UI does not change their content, position, visibility rules, or icon-buffer reuse.
 - Work pages, System Info, Network Diagnostics, and Settings share one page-lifecycle manager for switching and UI rebuilding. This structural maintenance does not change the seven work pages or the entry, return, and timeout behavior of auxiliary pages.
 - Shared bitmap, digit-clock, day-progress, OTA-panel, visible-data-sync, and base-widget interfaces now declare only their actual dependencies. This internal maintenance reduces unrelated coupling without changing page pixels, refresh timing, network rules, or controls.
@@ -130,7 +130,7 @@ Shows rolling 24-hour local temperature and humidity curves. Background sensing 
 
 ### 3.7 Xiaozhi AI
 
-Provides local wake-word detection, voice conversations, on-screen transcripts, response playback, one-shot alarms, Pomodoro timers, and weather-city configuration.
+Provides local wake-word detection, voice conversations, on-screen transcripts, response playback, multiple alarms (repeating, with labels), countdowns, Pomodoro timers, and weather-city configuration.
 
 - High-power voice services start only while entering the Xiaozhi page.
 - While waiting for cloud reply audio, an empty playback queue sleeps until new data arrives instead of polling every few milliseconds. Voice content, initial buffering, and playback order are unchanged.
@@ -327,11 +327,11 @@ RTC and SHTC3 setup also rejects an unavailable shared I2C bus. The display and 
 - **Page switches:** enable or disable pages. Network pages are blocked while offline, and the final enabled page cannot be disabled. Changes are handed safely to page switching and background network decisions without changing display or sync rules.
 - **Page order:** lists only enabled pages. KEY selects; BOOT exchanges the selected page with the next one. The first item becomes the boot home page. An application-lifetime static task mutex publishes the complete order as one snapshot, so rapid sorting or page switching cannot observe a half-finished exchange or require interrupt masking during order checks. If saving fails, the previous order and selection are restored instead of leaving a change that disappears after reboot.
 - **Xiaozhi power saving:** enabled by default after a fresh flash or factory reset. After five minutes without valid activity, return from Xiaozhi to the first page. Auto-return pauses while a Pomodoro runs, and a later manual choice remains saved.
-- **Alarm:** displays the one-shot alarm and allows manual disable when active.
+- **Alarm:** shows how many alarms are enabled; press BOOT to open the alarm list, where you can switch alarms, cancel countdowns, or clear everything (see 6.1).
 - **Picture interval:** defaults to `24h` after a desktop-client custom gallery is first imported, then cycles through `30m / 1h / 6h / 12h / 24h`. Every interval is anchored to local midnight: `24h` changes at `00:00`, `12h` at `00:00/12:00`, `6h` at `00:00/06:00/12:00/18:00`, `1h` on each hour, and `30m` on `:00/:30`. With built-in images, the value is fixed at `24h` and BOOT does not change it.
 
 These five items use the same compact two-column sizing as the System menu items. The device UI and desktop preview share the same layout definition, so their positions remain consistent.
-The alarm button reserves a separate area for its status dot, so an active alarm time does not overlap it. The shorter Xiaozhi power-saving label stays aligned with the Page switches label.
+The alarm button reserves a separate area for its status dot, so its text does not overlap it. The shorter Xiaozhi power-saving label stays aligned with the Page switches label.
 
 Xiaozhi AI cannot be the first page because its high-power service is unsuitable as the boot home page. At least one non-Xiaozhi page must remain enabled.
 
@@ -353,19 +353,39 @@ Settings menu indexes, item counts, and manual synchronization operations now sh
 
 ## 6. Alarm and Pomodoro
 
-### 6.1 One-shot Alarm
+### 6.1 Alarms and Countdowns
 
-The single alarm can be set, changed, or disabled through Xiaozhi voice.
+Up to 16 alarms can be stored and 4 countdowns can run at once. Set them by Xiaozhi voice; Settings → Display → Alarm lets you view, switch, and clear them.
 
-- Example: “Wake me tomorrow at 6:30.”
-- Replacing an existing different alarm requires explicit confirmation.
-- Alarm and Pomodoro completion cannot target the same local minute; the later request is rejected.
-- The enabled alarm runs in the background and sleeps directly until its next target time instead of waking every minute. Changing the alarm, NTP synchronization, or manually correcting time wakes it immediately to recalculate the target.
-- The alarm repeats after about five seconds for up to one minute.
-- Either hardware key stops it.
-- It disables itself after ringing.
-- Saving an identical alarm state does not perform another Flash commit; set, disable, and reboot-restore behavior is unchanged.
-- Alarm enablement, ringing state, time, and replacement confirmation are updated as one thread-safe state. Status icons use a lightweight enablement read, while rapid voice replacement, background triggering, and page refresh cannot observe mixed alarm data.
+**Voice examples**
+
+- “Wake me tomorrow at 6:30.” — a one-shot alarm that turns itself off after ringing.
+- “Every weekday at 7, remind me to take my medicine.” — a repeating alarm; “take my medicine” is the label and appears on screen when it rings. Daily, weekdays, weekends, or chosen days of the week (for example Monday, Wednesday, Friday) are supported.
+- “Remind me in 10 minutes to take the laundry out.” — a countdown.
+- “What alarms do I have?” — reads back the alarms and countdowns.
+- “Delete the 7 o'clock alarm,” “cancel all alarms,” “cancel the countdown.” — Xiaozhi checks the list first to find the right id.
+
+**Behavior**
+
+- Setting the same time with the same repeat rule again updates the existing alarm instead of adding another; the previous label is kept when the new request has none.
+- A one-shot alarm turns itself off after ringing but stays in the list, so it can be re-enabled or deleted in Settings. A repeating alarm stays enabled.
+- While ringing, a pop-up appears above every page: alarms show the time and label, countdowns show the duration and label. Either hardware key stops the sound and closes the pop-up, and that key press does nothing else.
+- Several alarms (or an alarm and a countdown) due in the same minute ring once together, with their labels joined by “、”.
+- The alarm uses a fixed sound, repeats after about five seconds, and stops after one minute.
+- An alarm (including a repeating one) and Pomodoro completion cannot target the same local minute; the later request is rejected. New alarms cannot be added while one is ringing.
+- Alarms follow the device's local time: the task sleeps until the next target, and NTP or manual time correction wakes it to recalculate. Alarms do not fire until the device time is valid; countdowns are unaffected.
+- An alarm created after its time has already passed today does not ring immediately; it waits for its next occurrence.
+- Countdowns use the device's monotonic clock, so time corrections do not change the remaining time. Countdowns are not saved and disappear on reboot.
+- The alarm list is stored on the device. Voice changes are marked pending and written after the Xiaozhi voice session ends, so Flash is not written during realtime voice; changes made in the Settings menu are saved immediately.
+- When upgrading from an older version, a still-enabled single alarm becomes one one-shot alarm in the list.
+
+**Alarm list on the device**
+
+Settings → Display → Alarm shows how many alarms are enabled. Press BOOT to open the list:
+
+- Rows are every alarm (sorted by time; the dot on the right shows whether it is enabled), every countdown, and finally “Clear all”. With nothing set, a hint row is shown.
+- KEY selects the next row (5 per page). BOOT switches an alarm on or off, or cancels a countdown. “Clear all” needs a second BOOT press to confirm.
+- Long-press KEY to go back. Delete individual alarms by voice.
 
 ### 6.2 Pomodoro
 
@@ -476,7 +496,7 @@ Factory reset clears:
 - Offline mode.
 - Sound, volume, and reminder settings.
 - Page switches/order and Xiaozhi power-saving auto-return.
-- One-shot alarm.
+- Alarm list.
 
 Factory reset retains:
 
@@ -484,7 +504,7 @@ Factory reset retains:
 - Stored sensor history.
 - Desktop-client DIY assets.
 
-The device enters setup as an unconfigured clock only after both the regular settings and the one-shot alarm have been cleared. If storage cleanup fails, the device reports the failure and preferentially retains Wi-Fi/API Key data so the reset can be retried.
+The device enters setup as an unconfigured clock only after both the regular settings and the alarm list have been cleared. If storage cleanup fails, the device reports the failure and preferentially retains Wi-Fi/API Key data so the reset can be retried.
 
 ## 11. Troubleshooting
 
