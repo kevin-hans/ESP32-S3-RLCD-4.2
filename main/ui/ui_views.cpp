@@ -25,6 +25,7 @@
 #include "sensor_time.h"
 #include "ui_battery.h"
 #include "ui_battery_blink.h"
+#include "ui_alarm_overlay.h"
 #include "ui_aux_pages.h"
 #include "ui_boot_settings.h"
 #include "ui_draw_cache.h"
@@ -230,6 +231,8 @@ void ui_task(void *)
 
         bool start_setup_prompt_after_ui = false;
         if (Lvgl_lock(kUiLvglLockTimeoutMs)) {
+            // 响铃弹层画在最顶层，与当前页面无关；放在最前面，设置页等分支提前 continue 时也能更新。
+            (void)ui_alarm_overlay_update();
             bool refresh_now = false;
             bool info_requested = runtime_surfaces.info_requested;
             InfoPageStateSnapshot info_state = {};

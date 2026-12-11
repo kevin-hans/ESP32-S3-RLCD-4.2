@@ -15,6 +15,8 @@ idf_component_register(
         "ui/ui_progress.cpp"
         "ui/ui_dseg_clock.cpp"
         "ui/ui_widgets.cpp"
+        "ui/ui_alarm_overlay.cpp"
+        "ui/ui_alarm_overlay_text.cpp"
         "ui/ui_time_format.cpp"
         "ui/ui_task_notify.cpp"
         "ui/ui_work_status.cpp"
