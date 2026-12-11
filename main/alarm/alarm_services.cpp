@@ -1,14 +1,13 @@
-// 实现单个、单次有效的本地闹钟；设置入口由小智 MCP 提供。
+// 实现多闹钟与倒计时的后台触发、响铃、持久化；设置入口由小智 MCP 与设置菜单提供。
 #include "alarm_services.h"
 
-#include "alarm_replacement_policy.h"
+#include "alarm_list_storage.h"
 #include "alarm_runtime_state.h"
-#include "alarm_storage.h"
-#include "alarm_task_wait_policy.h"
 #include "app_metadata.h"
 #include "audio_services.h"
 #include "pomodoro_services.h"
 #include "reminder_schedule.h"
+#include "scoped_heap_buffer.h"
 #include "sensor_time.h"
 #include "task_notification_target.h"
 #include "ui_task_notify.h"
@@ -21,6 +20,7 @@
 #include <cstring>
 
 #include <esp_log.h>
+#include <esp_timer.h>
 
 namespace {
 constexpr int kAlarmSoundIndex = 1; // 设置页“声音选择 2”。
@@ -28,105 +28,32 @@ constexpr uint32_t kAlarmMaximumRingMs = 60U * 1000U;
 constexpr uint32_t kAlarmRepeatPauseMs = 5U * 1000U;
 constexpr uint32_t kAlarmAudioReleaseWaitMs = 3000U;
 constexpr uint32_t kAlarmAudioReleasePollMs = 20U;
-constexpr uint32_t kAlarmReplaceConfirmationTimeoutMs = 2U * 60U * 1000U;
-constexpr const char *kAlarmSetResultFormat =
-    "{\"enabled\":true,\"hour\":%d,\"minute\":%d,\"single_use\":true}";
-constexpr const char *kAlarmDisabledResult =
-    "{\"enabled\":false,\"single_use\":true}";
+// 没有更近的目标时最长睡多久；时间被改动时另有任务通知唤醒，这里只是兜底。
+constexpr int64_t kAlarmMaxSleepMs = 24LL * 60 * 60 * 1000;
 constexpr const char *kAlarmPomodoroConflictResult =
     "alarm rejected: active pomodoro ends in the same minute";
-constexpr const char *kAlarmReplaceConfirmationFormat =
-    "{\"confirmation_required\":true,\"existing\":\"%02d:%02d\",\"requested\":\"%02d:%02d\",\"message\":\"已有闹钟，是否覆盖？\"}";
-constexpr const char *kAlarmReplaceConfirmationInvalidResult =
-    "alarm replacement confirmation invalid or expired; ask the user again";
+constexpr const char *kAlarmRingingResult = "alarm rejected: an alarm is ringing";
+constexpr const char *kAlarmListFullResult =
+    "alarm list is full (16); delete an alarm before adding another";
+constexpr const char *kAlarmRejectedResult = "alarm rejected";
 
 TaskNotificationTarget s_alarm_task_target;
 std::atomic<bool> s_stop_requested{false};
 std::atomic<bool> s_save_pending{false};
 
-bool conflicts_with_running_pomodoro(int hour, int minute)
+bool read_local_clock(AlarmLocalClock *out)
 {
-    if (!is_system_time_plausible()) {
+    const int64_t wall_clock_ms = reminder_wall_clock_ms();
+    if (!out || wall_clock_ms < 0) {
         return false;
     }
-    PomodoroSnapshot pomodoro = {};
-    pomodoro_get_snapshot(&pomodoro);
-    return pomodoro.state == kPomodoroRunning &&
-           reminder_targets_same_local_minute(reminder_wall_clock_ms(),
-                                              hour,
-                                              minute,
-                                              pomodoro.remaining_ms);
-}
-
-void clear_pending_alarm_replacement()
-{
-    (void)alarm_runtime_clear_replacement();
-}
-
-AlarmReplacementDecision replacement_decision(const XiaozhiMcpAlarmRequest &request,
-                                                AlarmSnapshot *existing)
-{
-    return alarm_runtime_replacement_decision(
-        request.hour,
-        request.minute,
-        request.confirm_replace,
-        pdTICKS_TO_MS(xTaskGetTickCount()),
-        kAlarmReplaceConfirmationTimeoutMs,
-        existing);
-}
-
-void publish_alarm_state(bool enabled, bool ringing, int hour, int minute)
-{
-    if (alarm_runtime_publish(enabled, ringing, hour, minute)) {
-        (void)s_alarm_task_target.notify();
-        notify_ui_task();
-    }
-}
-
-bool persist_alarm(bool enabled, int hour, int minute)
-{
-    alarm_storage::WriteResult result = alarm_storage::write(
-        enabled, static_cast<uint8_t>(hour), static_cast<uint8_t>(minute));
-    if (result.status == alarm_storage::WriteStatus::kOpenFailed) {
-        ESP_LOGW(TAG, "alarm NVS open failed: %s", esp_err_to_name(result.error));
+    const time_t seconds = static_cast<time_t>(wall_clock_ms / 1000);
+    struct tm local = {};
+    if (!localtime_r(&seconds, &local) || !is_tm_plausible(local)) {
         return false;
     }
-    if (result.status != alarm_storage::WriteStatus::kSaved) {
-        ESP_LOGW(TAG, "alarm NVS save failed: %s", esp_err_to_name(result.error));
-        return false;
-    }
+    *out = alarm_clock_from_tm(local, static_cast<int>(wall_clock_ms % 1000));
     return true;
-}
-
-bool load_alarm()
-{
-    alarm_storage::ReadResult loaded = alarm_storage::read();
-    if (loaded.status == alarm_storage::ReadStatus::kEmpty) {
-        return true;
-    }
-    if (loaded.status == alarm_storage::ReadStatus::kOpenFailed) {
-        ESP_LOGW(TAG, "alarm NVS load open failed: %s", esp_err_to_name(loaded.error));
-        return false;
-    }
-    if (loaded.status != alarm_storage::ReadStatus::kLoaded ||
-        loaded.enabled > 1 || !alarm_time_valid(loaded.hour, loaded.minute)) {
-        ESP_LOGW(TAG, "alarm NVS state invalid, disabling alarm");
-        (void)persist_alarm(false, 0, 0);
-        publish_alarm_state(false, false, 0, 0);
-        return false;
-    }
-    publish_alarm_state(loaded.enabled != 0, false, loaded.hour, loaded.minute);
-    return true;
-}
-
-bool alarm_stop_callback()
-{
-    return s_stop_requested.load();
-}
-
-void mark_alarm_stop_requested()
-{
-    s_stop_requested.store(true);
 }
 
 void wake_alarm_task()
@@ -134,9 +61,96 @@ void wake_alarm_task()
     (void)s_alarm_task_target.notify();
 }
 
+void publish_change()
+{
+    wake_alarm_task();
+    notify_ui_task();
+}
+
+// 列表较大，放堆里而不是任务栈（闹钟任务栈很小）。
+bool persist_list_now()
+{
+    ScopedHeapBuffer<uint8_t> buffer(sizeof(AlarmList),
+                                     HeapBufferInit::kZeroed,
+                                     HeapBufferStorage::kPsramPreferred);
+    if (!buffer) {
+        ESP_LOGW(TAG, "alarm persist: no memory");
+        return false;
+    }
+    AlarmList *list = reinterpret_cast<AlarmList *>(buffer.get());
+    if (!alarm_runtime_list_copy(list)) {
+        return false;
+    }
+    const alarm_list_storage::WriteResult result = alarm_list_storage::write(*list);
+    if (result.status != alarm_list_storage::WriteStatus::kSaved) {
+        ESP_LOGW(TAG,
+                 "alarm NVS save failed status=%d err=%s",
+                 static_cast<int>(result.status),
+                 esp_err_to_name(result.error));
+        return false;
+    }
+    return true;
+}
+
+// persist_now=false 只标记待保存：小智实时语音期间不应写 Flash。
+bool finish_mutation(bool persist_now)
+{
+    bool saved = true;
+    if (persist_now) {
+        s_save_pending.store(false);
+        if (!persist_list_now()) {
+            s_save_pending.store(true); // 稍后由 flush 重试
+            saved = false;
+        }
+    } else {
+        s_save_pending.store(true);
+    }
+    publish_change();
+    return saved;
+}
+
+bool load_alarms()
+{
+    ScopedHeapBuffer<uint8_t> buffer(sizeof(AlarmList),
+                                     HeapBufferInit::kZeroed,
+                                     HeapBufferStorage::kPsramPreferred);
+    if (!buffer) {
+        return false;
+    }
+    AlarmList *list = reinterpret_cast<AlarmList *>(buffer.get());
+    const alarm_list_storage::ReadResult loaded = alarm_list_storage::read(list);
+    switch (loaded.status) {
+    case alarm_list_storage::ReadStatus::kLoaded:
+    case alarm_list_storage::ReadStatus::kEmpty:
+        (void)alarm_runtime_list_replace(*list);
+        return true;
+    case alarm_list_storage::ReadStatus::kMigrated:
+        (void)alarm_runtime_list_replace(*list);
+        // 立刻写成新格式，之后不再依赖旧记录。
+        ESP_LOGI(TAG, "alarm migrated from single-alarm record");
+        s_save_pending.store(true);
+        return true;
+    case alarm_list_storage::ReadStatus::kCorrupt:
+        ESP_LOGW(TAG, "alarm list corrupt, starting empty");
+        (void)alarm_runtime_list_replace(*list); // read 已给出空列表
+        s_save_pending.store(true);              // 用空列表覆盖损坏数据
+        return false;
+    case alarm_list_storage::ReadStatus::kOpenFailed:
+    default:
+        ESP_LOGW(TAG, "alarm NVS load failed: %s", esp_err_to_name(loaded.error));
+        (void)alarm_runtime_list_replace(*list);
+        return false;
+    }
+}
+
+bool alarm_stop_callback()
+{
+    return s_stop_requested.load();
+}
+
 void request_alarm_stop()
 {
-    mark_alarm_stop_requested();
+    s_stop_requested.store(true);
     wake_alarm_task();
 }
 
@@ -163,19 +177,30 @@ void wait_for_xiaozhi_audio_release()
                                        alarm_stop_callback);
 }
 
-void run_alarm_ring()
+bool flush_pending_save_internal()
+{
+    if (!s_save_pending.exchange(false)) {
+        return true;
+    }
+    if (!persist_list_now()) {
+        s_save_pending.store(true);
+        return false;
+    }
+    return true;
+}
+
+void run_alarm_ring(const AlarmDueBatch &due)
 {
     s_stop_requested.store(false);
-    AlarmSnapshot snapshot = {};
-    alarm_get_snapshot(&snapshot);
-    clear_pending_alarm_replacement();
-    // 先关闭运行态，再释放小智音频后写 NVS；避免实时语音期间 Flash 写入。
-    s_save_pending.store(false);
-    publish_alarm_state(false, true, snapshot.hour, snapshot.minute);
+    // 先发布响铃状态让界面弹层出现，再释放小智音频、写 NVS；避免实时语音期间 Flash 写入。
+    (void)alarm_runtime_ring_begin(due.ring);
+    notify_ui_task();
     wait_for_xiaozhi_audio_release();
-    if (!persist_alarm(false, snapshot.hour, snapshot.minute)) {
-        ESP_LOGW(TAG, "alarm auto-disable persistence failed");
+    if (due.list_changed) {
         s_save_pending.store(true);
+        if (!flush_pending_save_internal()) {
+            ESP_LOGW(TAG, "alarm auto-disable persistence failed");
+        }
     }
 
     TickType_t started = xTaskGetTickCount();
@@ -193,100 +218,95 @@ void run_alarm_ring()
         }
     }
     xiaozhi_ai_set_alarm_suspended(false);
-    publish_alarm_state(false, false, snapshot.hour, snapshot.minute);
-    if (!alarm_flush_pending_save()) {
-        ESP_LOGW(TAG, "alarm deferred auto-disable save failed");
+    (void)alarm_runtime_ring_end();
+    notify_ui_task();
+    if (!flush_pending_save_internal()) {
+        ESP_LOGW(TAG, "alarm deferred save failed");
     }
-    ESP_LOGI(TAG, "alarm finished stopped=%d", s_stop_requested.load() ? 1 : 0);
+    ESP_LOGI(TAG,
+             "alarm finished alarms=%d countdowns=%d stopped=%d",
+             due.alarm_count,
+             due.countdown_count,
+             s_stop_requested.load() ? 1 : 0);
+}
+
+// 与运行中的番茄钟是否落在同一分钟（针对一个尚未加入的候选闹钟）。
+bool candidate_conflicts_with_pomodoro(int hour,
+                                       int minute,
+                                       uint8_t weekday_mask,
+                                       const AlarmLocalClock &clock)
+{
+    PomodoroSnapshot pomodoro = {};
+    pomodoro_get_snapshot(&pomodoro);
+    if (pomodoro.state != kPomodoroRunning || pomodoro.remaining_ms == 0) {
+        return false;
+    }
+    AlarmList candidate;
+    alarm_list_init(&candidate);
+    if (alarm_list_add(&candidate, hour, minute, weekday_mask, "", kAlarmStampNever).status !=
+        AlarmAddStatus::kAdded) {
+        return false;
+    }
+    return alarm_list_targets_minute_after(candidate, clock, pomodoro.remaining_ms);
+}
+
+void copy_result(char *result, size_t result_len, const char *text)
+{
+    if (result && result_len > 0) {
+        strlcpy(result, text, result_len);
+    }
 }
 
 bool mcp_set_alarm(const XiaozhiMcpAlarmRequest &request, char *result, size_t result_len)
 {
-    AlarmSnapshot snapshot = {};
-    if (!alarm_time_valid(request.hour, request.minute)) {
-        if (result && result_len > 0) {
-            strlcpy(result, "alarm rejected", result_len);
-        }
-        return false;
-    }
-    alarm_get_snapshot(&snapshot);
-    if (snapshot.ringing) {
-        clear_pending_alarm_replacement();
-        if (result && result_len > 0) {
-            strlcpy(result, "alarm rejected", result_len);
-        }
-        return false;
-    }
-    if (conflicts_with_running_pomodoro(request.hour, request.minute)) {
-        clear_pending_alarm_replacement();
-        ESP_LOGW(TAG, "alarm rejected by active pomodoro minute conflict");
-        if (result && result_len > 0) {
-            strlcpy(result, kAlarmPomodoroConflictResult, result_len);
-        }
-        return false;
-    }
-    AlarmReplacementDecision replace = replacement_decision(request, &snapshot);
-    if (replace == kAlarmReplacementConfirmationRequired) {
-        ESP_LOGI(TAG,
-                 "alarm replacement confirmation requested existing=%02u:%02u requested=%02d:%02d",
-                 static_cast<unsigned>(snapshot.hour),
-                 static_cast<unsigned>(snapshot.minute),
-                 request.hour,
-                 request.minute);
+    const AlarmAddReport report = alarm_add(request.hour,
+                                            request.minute,
+                                            request.repeat_mask,
+                                            request.label,
+                                            /*persist_now=*/false);
+    switch (report.outcome) {
+    case AlarmAddOutcome::kAdded:
+    case AlarmAddOutcome::kUpdatedExisting:
+    case AlarmAddOutcome::kReplacedStale: {
+        char repeat[32] = {};
+        alarm_repeat_text(request.repeat_mask, repeat, sizeof(repeat));
         if (result && result_len > 0) {
             snprintf(result,
                      result_len,
-                     kAlarmReplaceConfirmationFormat,
-                     snapshot.hour,
-                     snapshot.minute,
+                     "{\"id\":%u,\"enabled\":true,\"hour\":%d,\"minute\":%d,\"repeat\":\"%s\"}",
+                     static_cast<unsigned>(report.id),
                      request.hour,
-                     request.minute);
-        }
-        return false;
-    }
-    if (replace == kAlarmReplacementConfirmationInvalid) {
-        ESP_LOGW(TAG, "alarm replacement confirmation invalid or expired");
-        if (result && result_len > 0) {
-            strlcpy(result, kAlarmReplaceConfirmationInvalidResult, result_len);
-        }
-        return false;
-    }
-    if (snapshot.enabled &&
-        snapshot.hour == request.hour && snapshot.minute == request.minute) {
-        if (result && result_len > 0) {
-            snprintf(result, result_len, kAlarmSetResultFormat, request.hour, request.minute);
+                     request.minute,
+                     repeat);
         }
         return true;
     }
-    if (snapshot.enabled) {
-        ESP_LOGI(TAG,
-                 "alarm replacement confirmed existing=%02u:%02u requested=%02d:%02d",
-                 static_cast<unsigned>(snapshot.hour),
-                 static_cast<unsigned>(snapshot.minute),
-                 request.hour,
-                 request.minute);
+    case AlarmAddOutcome::kListFull:
+        copy_result(result, result_len, kAlarmListFullResult);
+        return false;
+    case AlarmAddOutcome::kRinging:
+        copy_result(result, result_len, kAlarmRingingResult);
+        return false;
+    case AlarmAddOutcome::kPomodoroConflict:
+        ESP_LOGW(TAG, "alarm rejected by active pomodoro minute conflict");
+        copy_result(result, result_len, kAlarmPomodoroConflictResult);
+        return false;
+    case AlarmAddOutcome::kInvalid:
+    case AlarmAddOutcome::kSaveFailed:
+    default:
+        copy_result(result, result_len, kAlarmRejectedResult);
+        return false;
     }
-    mark_alarm_stop_requested();
-    publish_alarm_state(true, false, request.hour, request.minute);
-    s_save_pending.store(true);
-    if (result && result_len > 0) {
-        snprintf(result, result_len, kAlarmSetResultFormat, request.hour, request.minute);
-    }
-    return true;
 }
 
 bool mcp_disable_alarm(char *result, size_t result_len)
 {
-    AlarmSnapshot snapshot = {};
-    alarm_get_snapshot(&snapshot);
-    clear_pending_alarm_replacement();
-    mark_alarm_stop_requested();
-    publish_alarm_state(false, false, snapshot.hour, snapshot.minute);
-    s_save_pending.store(true);
+    const int changed = alarm_disable_all(/*persist_now=*/false);
     if (result && result_len > 0) {
-        strlcpy(result, kAlarmDisabledResult, result_len);
+        snprintf(result, result_len, "{\"enabled\":false,\"disabled_count\":%d}",
+                 changed < 0 ? 0 : changed);
     }
-    return true;
+    return changed >= 0;
 }
 } // namespace
 
@@ -295,7 +315,9 @@ bool alarm_services_init()
     if (!alarm_runtime_state_init()) {
         return false;
     }
-    (void)load_alarm();
+    (void)load_alarms();
+    // 迁移或修复得到的列表在启动阶段就落盘：此时没有实时语音，不存在避让 Flash 写入的顾虑。
+    (void)flush_pending_save_internal();
     xiaozhi_mcp_register_alarm_handler(mcp_set_alarm);
     xiaozhi_mcp_register_alarm_disable_handler(mcp_disable_alarm);
     return true;
@@ -305,37 +327,26 @@ void alarm_task(void *)
 {
     s_alarm_task_target.publish(xTaskGetCurrentTaskHandle());
     for (;;) {
-        AlarmSnapshot snapshot = {};
-        alarm_get_snapshot(&snapshot);
-        if (!snapshot.enabled) {
-            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-            continue;
+        AlarmLocalClock clock = {};
+        const bool time_valid = read_local_clock(&clock);
+        const int64_t now_us = esp_timer_get_time();
+        if (time_valid) {
+            // 时间刚变得可信时，给尚未上膛的闹钟打上当前分钟，只对未来的计划生效。
+            (void)alarm_runtime_list_arm_unarmed(alarm_clock_stamp(clock));
         }
-        const int64_t wall_clock_ms = reminder_wall_clock_ms();
-        const time_t wall_clock_seconds =
-            static_cast<time_t>(wall_clock_ms / 1000);
-        struct tm local = {};
-        const bool time_valid = snapshot.enabled && wall_clock_ms >= 0 &&
-                                localtime_r(&wall_clock_seconds, &local) != nullptr &&
-                                is_tm_plausible(local);
-        if (snapshot.enabled && !snapshot.ringing && time_valid &&
-            local.tm_hour == snapshot.hour && local.tm_min == snapshot.minute) {
-            run_alarm_ring();
+        AlarmDueBatch due;
+        if (alarm_runtime_take_due(time_valid ? &clock : nullptr, now_us, &due) && due.any()) {
+            run_alarm_ring(due);
+            continue; // 响铃期间时间已推进，重新评估（可能还有刚到点的）
         }
-        const int current_millisecond = wall_clock_ms >= 0
-                                            ? static_cast<int>(wall_clock_ms % 1000)
-                                            : -1;
-        const uint32_t wait_ms = alarm_task_wait_ms(snapshot.enabled,
-                                                    time_valid,
-                                                    local.tm_hour,
-                                                    local.tm_min,
-                                                    local.tm_sec,
-                                                    current_millisecond,
-                                                    snapshot.hour,
-                                                    snapshot.minute);
-        TickType_t wait_ticks = wait_ms > 0 ? pdMS_TO_TICKS(wait_ms) : portMAX_DELAY;
-        if (wait_ms > 0 && wait_ticks == 0) {
-            wait_ticks = 1;
+        const int64_t wait_ms = alarm_runtime_next_wait_ms(time_valid ? &clock : nullptr, now_us);
+        TickType_t wait_ticks = portMAX_DELAY;
+        if (wait_ms >= 0) {
+            const int64_t bounded = wait_ms > kAlarmMaxSleepMs ? kAlarmMaxSleepMs : wait_ms;
+            wait_ticks = pdMS_TO_TICKS(static_cast<uint32_t>(bounded));
+            if (wait_ticks == 0) {
+                wait_ticks = 1;
+            }
         }
         ulTaskNotifyTake(pdTRUE, wait_ticks);
     }
@@ -356,37 +367,170 @@ bool alarm_is_enabled()
     return alarm_runtime_is_enabled();
 }
 
-bool alarm_set_once(int hour, int minute)
+bool alarm_get_ring_info(AlarmRingInfo *out)
 {
+    return alarm_runtime_ring_info(out);
+}
+
+bool alarm_list_snapshot(AlarmList *out)
+{
+    return alarm_runtime_list_copy(out);
+}
+
+bool countdown_list_snapshot(CountdownList *out, int64_t *now_us)
+{
+    if (now_us) {
+        *now_us = esp_timer_get_time();
+    }
+    return alarm_runtime_countdown_copy(out);
+}
+
+AlarmAddReport alarm_add(int hour,
+                         int minute,
+                         uint8_t weekday_mask,
+                         const char *label,
+                         bool persist_now)
+{
+    AlarmAddReport report;
+    if (!alarm_time_fields_valid(hour, minute) || !alarm_weekday_mask_valid(weekday_mask)) {
+        return report;
+    }
     AlarmSnapshot snapshot = {};
     alarm_get_snapshot(&snapshot);
-    if (snapshot.ringing || !alarm_time_valid(hour, minute) ||
-        conflicts_with_running_pomodoro(hour, minute) ||
-        !persist_alarm(true, hour, minute)) {
+    if (snapshot.ringing) {
+        report.outcome = AlarmAddOutcome::kRinging;
+        return report;
+    }
+    AlarmLocalClock clock = {};
+    const bool time_valid = read_local_clock(&clock);
+    if (time_valid && candidate_conflicts_with_pomodoro(hour, minute, weekday_mask, clock)) {
+        report.outcome = AlarmAddOutcome::kPomodoroConflict;
+        return report;
+    }
+    const int32_t armed = time_valid ? alarm_clock_stamp(clock) : kAlarmStampNever;
+    AlarmAddResult added;
+    if (!alarm_runtime_list_add(hour, minute, weekday_mask, label, armed, &added)) {
+        return report;
+    }
+    switch (added.status) {
+    case AlarmAddStatus::kAdded:
+        report.outcome = AlarmAddOutcome::kAdded;
+        break;
+    case AlarmAddStatus::kUpdatedExisting:
+        report.outcome = AlarmAddOutcome::kUpdatedExisting;
+        break;
+    case AlarmAddStatus::kReplacedStale:
+        report.outcome = AlarmAddOutcome::kReplacedStale;
+        break;
+    case AlarmAddStatus::kListFull:
+        report.outcome = AlarmAddOutcome::kListFull;
+        return report;
+    case AlarmAddStatus::kInvalid:
+    default:
+        return report;
+    }
+    report.id = added.id;
+    if (!finish_mutation(persist_now)) {
+        report.outcome = AlarmAddOutcome::kSaveFailed;
+    }
+    ESP_LOGI(TAG, "alarm add id=%u %02d:%02d mask=0x%02x", static_cast<unsigned>(added.id),
+             hour, minute, static_cast<unsigned>(weekday_mask));
+    return report;
+}
+
+bool alarm_remove(uint8_t id, bool persist_now)
+{
+    if (!alarm_runtime_list_remove(id)) {
         return false;
     }
-    clear_pending_alarm_replacement();
-    s_save_pending.store(false);
-    mark_alarm_stop_requested();
-    publish_alarm_state(true, false, hour, minute);
-    ESP_LOGI(TAG, "alarm set %02d:%02d single-use", hour, minute);
-    return true;
+    return finish_mutation(persist_now);
+}
+
+bool alarm_set_entry_enabled(uint8_t id, bool enabled, bool persist_now)
+{
+    AlarmLocalClock clock = {};
+    const int32_t armed = read_local_clock(&clock) ? alarm_clock_stamp(clock) : kAlarmStampNever;
+    if (!alarm_runtime_list_set_enabled(id, enabled, armed)) {
+        return false;
+    }
+    return finish_mutation(persist_now);
+}
+
+int alarm_remove_all(bool persist_now)
+{
+    const int removed = alarm_runtime_list_remove_all();
+    if (removed > 0) {
+        (void)finish_mutation(persist_now);
+    }
+    return removed;
+}
+
+int alarm_disable_all(bool persist_now)
+{
+    const int changed = alarm_runtime_list_disable_all();
+    if (changed > 0) {
+        (void)finish_mutation(persist_now);
+    }
+    return changed;
 }
 
 bool alarm_disable()
 {
-    AlarmSnapshot snapshot = {};
-    alarm_get_snapshot(&snapshot);
-    clear_pending_alarm_replacement();
-    mark_alarm_stop_requested();
-    if (!persist_alarm(false, snapshot.hour, snapshot.minute)) {
-        wake_alarm_task();
+    const int changed = alarm_runtime_list_disable_all();
+    if (changed < 0) {
         return false;
     }
-    s_save_pending.store(false);
-    publish_alarm_state(false, false, snapshot.hour, snapshot.minute);
-    ESP_LOGI(TAG, "alarm disabled");
+    return changed == 0 ? true : finish_mutation(/*persist_now=*/true);
+}
+
+CountdownAddReport countdown_add(uint32_t duration_seconds, const char *label)
+{
+    CountdownAddReport report;
+    CountdownAddResult added;
+    if (!alarm_runtime_countdown_add(esp_timer_get_time(), duration_seconds, label, &added)) {
+        return report;
+    }
+    switch (added.status) {
+    case CountdownAddStatus::kAdded:
+        report.outcome = CountdownAddOutcome::kAdded;
+        report.id = added.id;
+        publish_change();
+        break;
+    case CountdownAddStatus::kListFull:
+        report.outcome = CountdownAddOutcome::kListFull;
+        break;
+    case CountdownAddStatus::kInvalid:
+    default:
+        break;
+    }
+    return report;
+}
+
+bool countdown_cancel(uint8_t id)
+{
+    if (!alarm_runtime_countdown_cancel(id)) {
+        return false;
+    }
+    publish_change();
     return true;
+}
+
+int countdown_cancel_all()
+{
+    const int cancelled = alarm_runtime_countdown_cancel_all();
+    if (cancelled > 0) {
+        publish_change();
+    }
+    return cancelled;
+}
+
+bool alarm_targets_minute_after(uint32_t delay_ms)
+{
+    AlarmLocalClock clock = {};
+    if (!read_local_clock(&clock)) {
+        return false;
+    }
+    return alarm_runtime_targets_minute_after(clock, delay_ms);
 }
 
 bool alarm_stop_ringing_from_button()
@@ -407,25 +551,18 @@ void alarm_notify_time_changed()
 
 bool alarm_clear_saved_state()
 {
-    clear_pending_alarm_replacement();
-    mark_alarm_stop_requested();
+    s_stop_requested.store(true);
     s_save_pending.store(false);
-    alarm_storage::ClearResult result = alarm_storage::clear();
-    if (result.status == alarm_storage::ClearStatus::kAlreadyEmpty) {
-        publish_alarm_state(false, false, 0, 0);
-        return true;
-    }
-    if (result.status == alarm_storage::ClearStatus::kOpenFailed) {
-        ESP_LOGW(TAG, "alarm NVS clear open failed: %s", esp_err_to_name(result.error));
-        wake_alarm_task();
-        return false;
-    }
-    if (result.status != alarm_storage::ClearStatus::kCleared) {
+    (void)alarm_runtime_list_remove_all();
+    (void)alarm_runtime_countdown_cancel_all();
+    const alarm_list_storage::ClearResult result = alarm_list_storage::clear();
+    wake_alarm_task();
+    notify_ui_task();
+    if (result.status == alarm_list_storage::ClearStatus::kOpenFailed ||
+        result.status == alarm_list_storage::ClearStatus::kEraseFailed) {
         ESP_LOGW(TAG, "alarm NVS clear failed: %s", esp_err_to_name(result.error));
-        wake_alarm_task();
         return false;
     }
-    publish_alarm_state(false, false, 0, 0);
     return true;
 }
 
@@ -436,14 +573,5 @@ bool alarm_save_pending()
 
 bool alarm_flush_pending_save()
 {
-    if (!s_save_pending.load()) {
-        return true;
-    }
-    AlarmSnapshot snapshot = {};
-    alarm_get_snapshot(&snapshot);
-    if (!persist_alarm(snapshot.enabled, snapshot.hour, snapshot.minute)) {
-        return false;
-    }
-    s_save_pending.store(false);
-    return true;
+    return flush_pending_save_internal();
 }

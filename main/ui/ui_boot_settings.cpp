@@ -84,9 +84,8 @@ SettingsSecondaryStateSnapshot settings_secondary_state_snapshot(
         } else if (!navigation.page_order_mode) {
             AlarmSnapshot alarm = {};
             alarm_get_snapshot(&alarm);
-            snapshot.alarm_enabled = alarm.enabled;
-            snapshot.alarm_hour = alarm.hour;
-            snapshot.alarm_minute = alarm.minute;
+            snapshot.alarm_enabled = alarm.enabled_count > 0;
+            snapshot.alarm_enabled_count = alarm.enabled_count;
             snapshot.xiaozhi_auto_return_enabled =
                 xiaozhi_auto_return_enabled_load();
         }

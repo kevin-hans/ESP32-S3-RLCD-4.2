@@ -15,8 +15,7 @@ struct SettingsSecondaryStateSnapshot {
     uint8_t sound_index;
     uint8_t work_page_enabled_mask;
     bool alarm_enabled;
-    uint8_t alarm_hour;
-    uint8_t alarm_minute;
+    uint8_t alarm_enabled_count;
     bool xiaozhi_auto_return_enabled;
 };
 

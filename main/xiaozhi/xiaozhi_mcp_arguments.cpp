@@ -74,11 +74,6 @@ bool parse_alarm(const cJSON *arguments, XiaozhiMcpAlarmRequest *request)
         !json_integer_in_range(arguments, "minute", 0, kMinutesPerHour - 1, &parsed.minute)) {
         return false;
     }
-    const cJSON *confirm_replace = cJSON_GetObjectItem(arguments, "confirm_replace");
-    if (confirm_replace && !cJSON_IsBool(confirm_replace)) {
-        return false;
-    }
-    parsed.confirm_replace = cJSON_IsTrue(confirm_replace);
     copy_optional_label(arguments, parsed.label, sizeof(parsed.label));
     *request = parsed;
     return true;

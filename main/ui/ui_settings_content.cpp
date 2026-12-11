@@ -30,8 +30,8 @@ constexpr const char *kSettingsHourlyText = "整点提醒 7:00 - 22:00";
 constexpr const char *kSettingsAllDayText = "全天提醒 0:00 - 24:00";
 constexpr const char *kSettingsPageSwitchText = "页面开关";
 constexpr const char *kSettingsPageOrderText = "页面顺序";
-constexpr const char *kSettingsAlarmOffText = "闹钟 --:--";
-constexpr const char *kSettingsAlarmOnFormat = "闹钟 %02d:%02d";
+constexpr const char *kSettingsAlarmOffText = "闹钟 --";
+constexpr const char *kSettingsAlarmOnFormat = "闹钟 %d";
 constexpr const char *kSettingsXiaozhiAutoReturnText = "小智节能";
 constexpr const char *kSettingsGalleryRotationFormat = "图片切换 %s";
 constexpr const char *kSettingsOfflineFormat = "离线模式 %s";
@@ -167,8 +167,7 @@ void populate_settings_secondary_items(
             format_secondary_text(secondary_items,
                                   kDisplaySettingsAlarmItem,
                                   kSettingsAlarmOnFormat,
-                                  state.alarm_hour,
-                                  state.alarm_minute);
+                                  static_cast<int>(state.alarm_enabled_count));
         } else {
             set_secondary_text(secondary_items,
                                kDisplaySettingsAlarmItem,

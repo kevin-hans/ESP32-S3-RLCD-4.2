@@ -13,7 +13,7 @@ enum XiaozhiMcpMessageResult {
 struct XiaozhiMcpAlarmRequest {
     int hour;
     int minute;
-    bool confirm_replace;
+    uint8_t repeat_mask; // 星期掩码，bit0=周日；0 表示单次
     char label[64];
 };
 

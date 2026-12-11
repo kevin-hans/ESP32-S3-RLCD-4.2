@@ -7,7 +7,6 @@
 #include "battery_runtime_state.h"
 #include "ota_runtime_state.h"
 #include "pomodoro_runtime_state.h"
-#include "reminder_schedule.h"
 #include "sensor_time.h"
 #include "task_notification_target.h"
 #include "ui_task_notify.h"
@@ -78,16 +77,8 @@ bool completion_audio_blocked()
 
 bool conflicts_with_enabled_alarm(uint32_t duration_ms)
 {
-    if (!is_system_time_plausible()) {
-        return false;
-    }
-    AlarmSnapshot alarm = {};
-    alarm_get_snapshot(&alarm);
-    return alarm.enabled &&
-           reminder_targets_same_local_minute(reminder_wall_clock_ms(),
-                                              alarm.hour,
-                                              alarm.minute,
-                                              duration_ms);
+    // 任一启用的闹钟（含周期闹钟）会在番茄钟结束的那一分钟触发时视为冲突。
+    return alarm_targets_minute_after(duration_ms);
 }
 
 void set_alerting(bool alerting)
