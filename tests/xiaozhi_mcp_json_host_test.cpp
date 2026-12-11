@@ -111,8 +111,9 @@ int main()
         return xiaozhi_mcp_schema::create_initialize_result("v-test");
     });
     expect_builder_releases_every_failed_allocation([]() {
-        return xiaozhi_mcp_schema::create_tools_list_result(
-            true, true, true, true, true);
+        const xiaozhi_mcp_schema::ToolAvailability all_tools = {
+            true, true, true, true, true, true, true, true};
+        return xiaozhi_mcp_schema::create_tools_list_result(all_tools);
     });
 
     cJSON_InitHooks(nullptr);

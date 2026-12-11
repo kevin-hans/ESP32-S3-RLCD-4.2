@@ -308,6 +308,137 @@ bool mcp_disable_alarm(char *result, size_t result_len)
     }
     return changed >= 0;
 }
+
+// 追加一整行；放不下就整行丢弃，保证文本不会在汉字中间被截断。
+bool append_line(char *out, size_t out_len, size_t *used, const char *line)
+{
+    const size_t line_len = strlen(line);
+    if (*used + line_len + 1 > out_len) {
+        return false;
+    }
+    memcpy(out + *used, line, line_len + 1);
+    *used += line_len;
+    return true;
+}
+
+bool mcp_list_alarms(char *result, size_t result_len)
+{
+    ScopedHeapBuffer<uint8_t> buffer(sizeof(AlarmList) + sizeof(CountdownList),
+                                     HeapBufferInit::kZeroed,
+                                     HeapBufferStorage::kPsramPreferred);
+    if (!buffer || !result || result_len == 0) {
+        return false;
+    }
+    AlarmList *alarms = reinterpret_cast<AlarmList *>(buffer.get());
+    CountdownList *countdowns =
+        reinterpret_cast<CountdownList *>(buffer.get() + sizeof(AlarmList));
+    int64_t now_us = 0;
+    if (!alarm_list_snapshot(alarms) || !countdown_list_snapshot(countdowns, &now_us)) {
+        return false;
+    }
+    result[0] = '\0';
+    size_t used = 0;
+    char line[192];
+    if (alarms->count == 0 && countdowns->count == 0) {
+        copy_result(result, result_len, "no alarms or countdowns");
+        return true;
+    }
+    for (int i = 0; i < alarms->count; ++i) {
+        const AlarmEntry &entry = alarms->entries[i];
+        char repeat[32] = {};
+        alarm_repeat_text(entry.weekday_mask, repeat, sizeof(repeat));
+        snprintf(line,
+                 sizeof(line),
+                 "alarm id=%u %02d:%02d %s %s%s%s\n",
+                 static_cast<unsigned>(entry.id),
+                 entry.hour,
+                 entry.minute,
+                 repeat,
+                 entry.enabled ? "on" : "off",
+                 entry.label[0] ? " label=" : "",
+                 entry.label);
+        if (!append_line(result, result_len, &used, line)) {
+            break;
+        }
+    }
+    for (int i = 0; i < countdowns->count; ++i) {
+        const CountdownEntry &entry = countdowns->entries[i];
+        const uint32_t remaining_s = (countdown_remaining_ms(entry, now_us) + 999U) / 1000U;
+        snprintf(line,
+                 sizeof(line),
+                 "countdown id=%u remaining=%lus%s%s\n",
+                 static_cast<unsigned>(entry.id),
+                 static_cast<unsigned long>(remaining_s),
+                 entry.label[0] ? " label=" : "",
+                 entry.label);
+        if (!append_line(result, result_len, &used, line)) {
+            break;
+        }
+    }
+    return true;
+}
+
+bool mcp_delete_alarm(const XiaozhiMcpTargetRequest &request, char *result, size_t result_len)
+{
+    if (request.all) {
+        const int removed = alarm_remove_all(/*persist_now=*/false);
+        if (result && result_len > 0) {
+            snprintf(result, result_len, "{\"deleted_count\":%d}", removed);
+        }
+        return true;
+    }
+    if (!alarm_remove(request.id, /*persist_now=*/false)) {
+        copy_result(result, result_len, "no alarm with that id; call self.alarm.list");
+        return false;
+    }
+    if (result && result_len > 0) {
+        snprintf(result, result_len, "{\"deleted_id\":%u}", static_cast<unsigned>(request.id));
+    }
+    return true;
+}
+
+bool mcp_set_countdown(const XiaozhiMcpCountdownRequest &request, char *result, size_t result_len)
+{
+    const CountdownAddReport report = countdown_add(request.duration_seconds, request.label);
+    switch (report.outcome) {
+    case CountdownAddOutcome::kAdded:
+        if (result && result_len > 0) {
+            snprintf(result,
+                     result_len,
+                     "{\"id\":%u,\"duration_seconds\":%lu}",
+                     static_cast<unsigned>(report.id),
+                     static_cast<unsigned long>(request.duration_seconds));
+        }
+        return true;
+    case CountdownAddOutcome::kListFull:
+        copy_result(result, result_len,
+                    "countdown list is full (4); cancel one before adding another");
+        return false;
+    case CountdownAddOutcome::kInvalid:
+    default:
+        copy_result(result, result_len, "countdown rejected");
+        return false;
+    }
+}
+
+bool mcp_cancel_countdown(const XiaozhiMcpTargetRequest &request, char *result, size_t result_len)
+{
+    if (request.all) {
+        const int cancelled = countdown_cancel_all();
+        if (result && result_len > 0) {
+            snprintf(result, result_len, "{\"cancelled_count\":%d}", cancelled);
+        }
+        return true;
+    }
+    if (!countdown_cancel(request.id)) {
+        copy_result(result, result_len, "no countdown with that id; call self.alarm.list");
+        return false;
+    }
+    if (result && result_len > 0) {
+        snprintf(result, result_len, "{\"cancelled_id\":%u}", static_cast<unsigned>(request.id));
+    }
+    return true;
+}
 } // namespace
 
 bool alarm_services_init()
@@ -320,6 +451,10 @@ bool alarm_services_init()
     (void)flush_pending_save_internal();
     xiaozhi_mcp_register_alarm_handler(mcp_set_alarm);
     xiaozhi_mcp_register_alarm_disable_handler(mcp_disable_alarm);
+    xiaozhi_mcp_register_alarm_list_handler(mcp_list_alarms);
+    xiaozhi_mcp_register_alarm_delete_handler(mcp_delete_alarm);
+    xiaozhi_mcp_register_countdown_handler(mcp_set_countdown);
+    xiaozhi_mcp_register_countdown_cancel_handler(mcp_cancel_countdown);
     return true;
 }
 

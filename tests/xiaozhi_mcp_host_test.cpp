@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 
 const char *const APP_VERSION = "v-test";
 
@@ -366,6 +367,152 @@ bool weather_city_handler(const XiaozhiMcpWeatherCityRequest &request,
     return true;
 }
 
+int s_list_call_count = 0;
+XiaozhiMcpTargetRequest s_last_delete_request = {};
+XiaozhiMcpTargetRequest s_last_cancel_request = {};
+int s_delete_call_count = 0;
+int s_cancel_call_count = 0;
+bool s_list_empty_text = false;
+
+bool list_handler(char *result, size_t result_len)
+{
+    ++s_list_call_count;
+    std::snprintf(result, result_len, s_list_empty_text
+                                          ? "no alarms or countdowns"
+                                          : "alarm id=1 07:30 周一三五 on label=吃药\n"
+                                            "countdown id=2 remaining=90s\n");
+    return true;
+}
+
+bool delete_handler(const XiaozhiMcpTargetRequest &request, char *result, size_t result_len)
+{
+    ++s_delete_call_count;
+    s_last_delete_request = request;
+    std::snprintf(result, result_len, "deleted");
+    return request.all || request.id == 1;
+}
+
+bool cancel_handler(const XiaozhiMcpTargetRequest &request, char *result, size_t result_len)
+{
+    ++s_cancel_call_count;
+    s_last_cancel_request = request;
+    std::snprintf(result, result_len, "cancelled");
+    return true;
+}
+
+const cJSON *result_text_item(const cJSON *payload)
+{
+    const cJSON *result = cJSON_GetObjectItem(payload, "result");
+    const cJSON *content = cJSON_IsObject(result) ? cJSON_GetObjectItem(result, "content") : nullptr;
+    const cJSON *first = cJSON_IsArray(content) ? cJSON_GetArrayItem(content, 0) : nullptr;
+    return cJSON_IsObject(first) ? cJSON_GetObjectItem(first, "text") : nullptr;
+}
+
+bool result_is_error(const cJSON *payload)
+{
+    const cJSON *result = cJSON_GetObjectItem(payload, "result");
+    const cJSON *flag = cJSON_IsObject(result) ? cJSON_GetObjectItem(result, "isError") : nullptr;
+    return cJSON_IsTrue(flag);
+}
+
+void test_multi_alarm_tools()
+{
+    // 只注册其中一部分时，只公布对应的工具。
+    xiaozhi_mcp_register_alarm_list_handler(list_handler);
+    JsonOwner root = list_tools();
+    const cJSON *tools = tools_from_response(root.value);
+    expect(cJSON_GetArraySize(tools) == 3 && tools_contains(tools, "self.alarm.list"),
+           "list tool should be published alone");
+    expect(!tools_contains(tools, "self.alarm.delete") &&
+               !tools_contains(tools, "self.timer.cancel_countdown"),
+           "unregistered target tools were exposed");
+
+    xiaozhi_mcp_register_alarm_delete_handler(delete_handler);
+    xiaozhi_mcp_register_countdown_cancel_handler(cancel_handler);
+    root = list_tools();
+    tools = tools_from_response(root.value);
+    expect(cJSON_GetArraySize(tools) == 5, "target tools were not published");
+    for (const char *name : {"self.alarm.delete", "self.timer.cancel_countdown"}) {
+        const cJSON *tool = tool_by_name(tools, name);
+        const cJSON *schema = cJSON_IsObject(tool) ? cJSON_GetObjectItem(tool, "inputSchema") : nullptr;
+        const cJSON *properties = cJSON_IsObject(schema) ? cJSON_GetObjectItem(schema, "properties") : nullptr;
+        expect(cJSON_IsObject(properties) && cJSON_GetObjectItem(properties, "id") &&
+                   cJSON_GetObjectItem(properties, "all"),
+               "target tool schema missing id/all");
+        expect(!cJSON_GetObjectItem(schema, "required"),
+               "id/all are alternatives, neither is individually required");
+    }
+
+    // 列表：文本经过 JSON 转义原样回到客户端。
+    root = send_request(
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.list\",\"arguments\":{}},\"id\":70}");
+    const cJSON *text = result_text_item(response_payload(root.value));
+    expect(cJSON_IsString(text) && std::strstr(text->valuestring, "label=吃药") != nullptr &&
+               std::strstr(text->valuestring, "countdown id=2") != nullptr,
+           "list result text mismatch");
+    expect(s_list_call_count == 1, "list handler call count");
+
+    // 删除：按 id、按 all、参数错误、不存在的 id。
+    root = send_request(
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.delete\",\"arguments\":{\"id\":1}},\"id\":71}");
+    expect(!result_is_error(response_payload(root.value)) && s_delete_call_count == 1 &&
+               !s_last_delete_request.all && s_last_delete_request.id == 1,
+           "delete by id failed");
+    root = send_request(
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.delete\",\"arguments\":{\"all\":true}},\"id\":72}");
+    expect(!result_is_error(response_payload(root.value)) && s_delete_call_count == 2 &&
+               s_last_delete_request.all,
+           "delete all failed");
+    root = send_request(
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.delete\",\"arguments\":{\"id\":9}},\"id\":73}");
+    expect(result_is_error(response_payload(root.value)) && s_delete_call_count == 3,
+           "handler rejection must surface as a tool error");
+    root = send_request(
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.delete\",\"arguments\":{}},\"id\":74}");
+    expect(cJSON_IsObject(cJSON_GetObjectItem(response_payload(root.value), "error")) &&
+               s_delete_call_count == 3,
+           "delete without a target must fail before the handler");
+    root = send_request(
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.delete\",\"arguments\":{\"id\":1,\"all\":true}},\"id\":75}");
+    expect(cJSON_IsObject(cJSON_GetObjectItem(response_payload(root.value), "error")) &&
+               s_delete_call_count == 3,
+           "delete with both id and all must fail before the handler");
+
+    root = send_request(
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.timer.cancel_countdown\",\"arguments\":{\"id\":2}},\"id\":76}");
+    expect(!result_is_error(response_payload(root.value)) && s_cancel_call_count == 1 &&
+               s_last_cancel_request.id == 2 && !s_last_cancel_request.all,
+           "cancel countdown by id failed");
+
+    // 退出小智会话时，破坏性工具不得执行（与 disable 一致）；只读的 list 照常。
+    const int deletes_before = s_delete_call_count;
+    const int cancels_before = s_cancel_call_count;
+    for (const char *name : {"self.alarm.delete", "self.timer.cancel_countdown"}) {
+        char message[kResponseSize] = {};
+        int written = std::snprintf(
+            message,
+            sizeof(message),
+            "{\"session_id\":\"session-test\",\"type\":\"mcp\",\"payload\":{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"%s\",\"arguments\":{\"all\":true}},\"id\":80}}",
+            name);
+        expect(xiaozhi_mcp_handle_message(message,
+                                          static_cast<size_t>(written),
+                                          "session-test",
+                                          message,
+                                          sizeof(message),
+                                          false) == kXiaozhiMcpHandledWithResponse,
+               "guarded destructive tool produced no response");
+    }
+    expect(s_delete_call_count == deletes_before && s_cancel_call_count == cancels_before,
+           "destructive alarm tools ran while exiting Xiaozhi");
+
+    xiaozhi_mcp_register_alarm_list_handler(nullptr);
+    xiaozhi_mcp_register_alarm_delete_handler(nullptr);
+    xiaozhi_mcp_register_countdown_cancel_handler(nullptr);
+    root = list_tools();
+    expect(cJSON_GetArraySize(tools_from_response(root.value)) == 2,
+           "tools remained after unregistering");
+}
+
 void test_reserved_handlers()
 {
     xiaozhi_mcp_register_alarm_handler(alarm_handler);
@@ -405,36 +552,52 @@ void test_reserved_handlers()
     const cJSON *alarm_properties = cJSON_IsObject(alarm_schema)
                                         ? cJSON_GetObjectItem(alarm_schema, "properties")
                                         : nullptr;
-    const cJSON *confirm_property = cJSON_IsObject(alarm_properties)
-                                        ? cJSON_GetObjectItem(alarm_properties, "confirm_replace")
-                                        : nullptr;
-    const cJSON *confirm_type = cJSON_IsObject(confirm_property)
-                                    ? cJSON_GetObjectItem(confirm_property, "type")
-                                    : nullptr;
-    expect(cJSON_IsString(confirm_type) && std::strcmp(confirm_type->valuestring, "boolean") == 0,
-           "alarm confirmation schema must be optional boolean");
+    expect(!cJSON_IsObject(alarm_properties) ||
+               !cJSON_GetObjectItem(alarm_properties, "confirm_replace"),
+           "obsolete confirm_replace is still advertised");
+    const cJSON *repeat_property = cJSON_IsObject(alarm_properties)
+                                       ? cJSON_GetObjectItem(alarm_properties, "repeat")
+                                       : nullptr;
+    const cJSON *repeat_enum = cJSON_IsObject(repeat_property)
+                                   ? cJSON_GetObjectItem(repeat_property, "enum")
+                                   : nullptr;
+    expect(cJSON_IsArray(repeat_enum) && cJSON_GetArraySize(repeat_enum) == 5 &&
+               string_array_contains(repeat_enum, "weekdays") &&
+               string_array_contains(repeat_enum, "custom"),
+           "alarm repeat enum mismatch");
+    const cJSON *days_property = cJSON_IsObject(alarm_properties)
+                                     ? cJSON_GetObjectItem(alarm_properties, "days")
+                                     : nullptr;
+    const cJSON *days_type = cJSON_IsObject(days_property)
+                                 ? cJSON_GetObjectItem(days_property, "type")
+                                 : nullptr;
+    expect(cJSON_IsString(days_type) && std::strcmp(days_type->valuestring, "array") == 0,
+           "alarm days must be an array");
+    expect(!string_array_contains(alarm_required, "repeat") &&
+               !string_array_contains(alarm_required, "days"),
+           "repeat and days must stay optional");
 
     root = send_request(
         "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.set\",\"arguments\":{\"hour\":7,\"minute\":30,\"label\":\"wake\"}},\"id\":6}");
     expect(cJSON_IsObject(cJSON_GetObjectItem(response_payload(root.value), "result")),
            "registered alarm handler call failed");
-    expect(s_alarm_call_count == 1 && !s_last_alarm_request.confirm_replace,
-           "initial alarm request unexpectedly confirmed replacement");
+    expect(s_alarm_call_count == 1 && s_last_alarm_request.repeat_mask == 0,
+           "default alarm must be one-shot");
 
     root = send_request(
-        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.set\",\"arguments\":{\"hour\":7,\"minute\":30,\"confirm_replace\":true}},\"id\":61}");
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.set\",\"arguments\":{\"hour\":7,\"minute\":30,\"repeat\":\"weekdays\"}},\"id\":61}");
     expect(cJSON_IsObject(cJSON_GetObjectItem(response_payload(root.value), "result")),
-           "confirmed alarm handler call failed");
-    expect(s_alarm_call_count == 2 && s_last_alarm_request.confirm_replace,
-           "alarm replacement confirmation was not forwarded");
+           "repeating alarm handler call failed");
+    expect(s_alarm_call_count == 2 && s_last_alarm_request.repeat_mask == 0x3E,
+           "alarm repeat rule was not forwarded");
 
     int alarm_calls_before_invalid = s_alarm_call_count;
     root = send_request(
-        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.set\",\"arguments\":{\"hour\":7,\"minute\":30,\"confirm_replace\":1}},\"id\":62}");
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.set\",\"arguments\":{\"hour\":7,\"minute\":30,\"repeat\":\"custom\"}},\"id\":62}");
     expect(cJSON_IsObject(cJSON_GetObjectItem(response_payload(root.value), "error")),
-           "non-boolean alarm confirmation did not fail");
+           "custom repeat without days did not fail");
     expect(s_alarm_call_count == alarm_calls_before_invalid,
-           "invalid alarm confirmation reached handler");
+           "invalid alarm repeat reached handler");
 
     root = send_request(
         "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.alarm.disable\",\"arguments\":{}},\"id\":8}");
@@ -583,6 +746,7 @@ int main()
     test_device_status();
     test_volume_control();
     test_reserved_handlers();
+    test_multi_alarm_tools();
     std::puts("Xiaozhi MCP host tests passed");
     return 0;
 }

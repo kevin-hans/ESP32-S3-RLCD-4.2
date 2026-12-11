@@ -2,6 +2,7 @@
 #include "xiaozhi_mcp_schema.h"
 #include "xiaozhi_mcp_json.h"
 
+#include <initializer_list>
 #include <stdint.h>
 
 namespace xiaozhi_mcp_schema {
@@ -10,7 +11,10 @@ const char kDeviceStatusTool[] = "self.get_device_status";
 const char kSetVolumeTool[] = "self.audio_speaker.set_volume";
 const char kSetAlarmTool[] = "self.alarm.set";
 const char kDisableAlarmTool[] = "self.alarm.disable";
+const char kListAlarmsTool[] = "self.alarm.list";
+const char kDeleteAlarmTool[] = "self.alarm.delete";
 const char kSetCountdownTool[] = "self.timer.set_countdown";
+const char kCancelCountdownTool[] = "self.timer.cancel_countdown";
 const char kPomodoroControlTool[] = "self.pomodoro.control";
 const char kSetWeatherCityTool[] = "self.weather.set_city";
 
@@ -34,11 +38,26 @@ constexpr const char *kDeviceStatusDescription =
 constexpr const char *kSetVolumeDescription =
     "Set the device speaker volume from 0 to 100 percent.";
 constexpr const char *kSetAlarmDescription =
-    "Set the one-shot alarm at the next occurrence of the supplied 24-hour local hour and minute. If another alarm already exists at a different time, the first call MUST omit confirm_replace or set it to false. The device then returns confirmation_required with the existing and requested times; ask the user whether to replace it. Only after the user explicitly confirms may you call the same requested time again with confirm_replace=true. Never set confirm_replace=true on the initial request. Setting the same time is idempotent and needs no confirmation.";
+    "Create an alarm at a 24-hour local hour and minute. Up to 16 alarms can exist at once. "
+    "repeat is once (default, rings at the next occurrence then turns off), daily, weekdays (Monday to Friday), weekends, or custom; "
+    "for custom, or when only days is given, days lists the weekdays with 1=Monday through 7=Sunday. "
+    "Do not combine days with a repeat value other than custom. "
+    "The optional label is shown on screen when the alarm rings, so put what the alarm is for in it, such as 吃药. "
+    "Setting the same time and repeat again updates that alarm instead of adding a new one. "
+    "To change an alarm, delete it and set a new one. Never claim an alarm was set unless the tool returned success.";
 constexpr const char *kDisableAlarmDescription =
-    "Disable or stop the local alarm.";
+    "Stop the ringing alarm and disable every alarm without deleting them. Use self.alarm.delete to remove alarms.";
+constexpr const char *kListAlarmsDescription =
+    "List all alarms and running countdowns with their ids, times, repeat rules and labels. "
+    "Call this before deleting or cancelling when the user refers to an alarm or countdown by description.";
+constexpr const char *kDeleteAlarmDescription =
+    "Delete one alarm by id, or every alarm with all=true. Provide exactly one of id or all. Get ids from self.alarm.list.";
 constexpr const char *kSetCountdownDescription =
-    "Set a local countdown reminder in seconds. Never use this tool for requests containing focus, 专注, or 番茄钟; those requests MUST use self.pomodoro.control.";
+    "Start a countdown reminder in seconds, for example 10 minutes is 600. Up to 4 countdowns can run at once. "
+    "The optional label is shown on screen when it finishes. "
+    "Never use this tool for requests containing focus, 专注, or 番茄钟; those requests MUST use self.pomodoro.control.";
+constexpr const char *kCancelCountdownDescription =
+    "Cancel one running countdown by id, or every countdown with all=true. Provide exactly one of id or all. Get ids from self.alarm.list.";
 constexpr const char *kPomodoroControlDescription =
     "Control the focus Pomodoro timer. You MUST call this tool for every request containing focus, 专注, or 番茄钟, and MUST NOT claim that a timer started or changed unless the tool returned success. "
     "Use start to create or replace it, cancel to stop it, and status to query it. "
@@ -199,6 +218,54 @@ bool add_required_action(cJSON *schema)
     return add_owned_item_to_object(schema, kJsonFieldRequired, required);
 }
 
+bool add_optional_enum(cJSON *schema,
+                       const char *name,
+                       std::initializer_list<const char *> values)
+{
+    cJSON *properties = schema ? cJSON_GetObjectItem(schema, kJsonFieldProperties) : nullptr;
+    cJSON *property = cJSON_CreateObject();
+    cJSON *list = cJSON_CreateArray();
+    if (!cJSON_IsObject(properties) || !property || !list ||
+        !add_string(property, kJsonFieldType, kJsonTypeString)) {
+        cJSON_Delete(property);
+        cJSON_Delete(list);
+        return false;
+    }
+    for (const char *value : values) {
+        if (!add_owned_item_to_array(list, cJSON_CreateString(value))) {
+            cJSON_Delete(property);
+            cJSON_Delete(list);
+            return false;
+        }
+    }
+    if (!add_owned_item_to_object(property, "enum", list)) {
+        cJSON_Delete(property);
+        return false;
+    }
+    return add_owned_item_to_object(properties, name, property);
+}
+
+bool add_optional_integer_array(cJSON *schema, const char *name, int minimum, int maximum)
+{
+    cJSON *properties = schema ? cJSON_GetObjectItem(schema, kJsonFieldProperties) : nullptr;
+    cJSON *property = cJSON_CreateObject();
+    cJSON *items = cJSON_CreateObject();
+    if (!cJSON_IsObject(properties) || !property || !items ||
+        !add_string(property, kJsonFieldType, "array") ||
+        !add_string(items, kJsonFieldType, kJsonTypeInteger) ||
+        !cJSON_AddNumberToObject(items, "minimum", minimum) ||
+        !cJSON_AddNumberToObject(items, "maximum", maximum)) {
+        cJSON_Delete(property);
+        cJSON_Delete(items);
+        return false;
+    }
+    if (!add_owned_item_to_object(property, "items", items)) {
+        cJSON_Delete(property);
+        return false;
+    }
+    return add_owned_item_to_object(properties, name, property);
+}
+
 cJSON *create_integer_tool(const char *name,
                            const char *description,
                            const char *argument,
@@ -219,12 +286,24 @@ cJSON *create_alarm_tool()
     if (!schema ||
         !add_required_integer(schema, "hour", 0, kHoursPerDay - 1) ||
         !add_required_integer(schema, "minute", 0, kMinutesPerHour - 1) ||
-        !add_optional_boolean(schema, "confirm_replace") ||
+        !add_optional_enum(schema, "repeat", {"once", "daily", "weekdays", "weekends", "custom"}) ||
+        !add_optional_integer_array(schema, "days", 1, 7) ||
         !add_optional_string(schema, "label")) {
         cJSON_Delete(schema);
         return nullptr;
     }
     return create_tool(kSetAlarmTool, kSetAlarmDescription, schema);
+}
+
+cJSON *create_target_tool(const char *name, const char *description)
+{
+    cJSON *schema = create_object_schema();
+    if (!schema || !add_optional_integer(schema, "id", 1, 255) ||
+        !add_optional_boolean(schema, "all")) {
+        cJSON_Delete(schema);
+        return nullptr;
+    }
+    return create_tool(name, description, schema);
 }
 
 cJSON *create_countdown_tool()
@@ -272,11 +351,7 @@ bool add_tool_if_present(cJSON *tools, cJSON *tool)
 }
 } // namespace
 
-cJSON *create_tools_list_result(bool alarm_enabled,
-                                bool alarm_disable_enabled,
-                                bool countdown_enabled,
-                                bool pomodoro_enabled,
-                                bool weather_city_enabled)
+cJSON *create_tools_list_result(const ToolAvailability &available)
 {
     cJSON *result = cJSON_CreateObject();
     if (!result) {
@@ -295,14 +370,25 @@ cJSON *create_tools_list_result(bool alarm_enabled,
                                                         "volume",
                                                         0,
                                                         100)) ||
-        (alarm_enabled && !add_tool_if_present(tools, create_alarm_tool())) ||
-        (alarm_disable_enabled &&
+        (available.alarm_set && !add_tool_if_present(tools, create_alarm_tool())) ||
+        (available.alarm_disable &&
          !add_tool_if_present(tools, create_tool(kDisableAlarmTool,
                                                  kDisableAlarmDescription,
                                                  create_object_schema()))) ||
-        (countdown_enabled && !add_tool_if_present(tools, create_countdown_tool())) ||
-        (pomodoro_enabled && !add_tool_if_present(tools, create_pomodoro_tool())) ||
-        (weather_city_enabled && !add_tool_if_present(tools, create_weather_city_tool()))) {
+        (available.alarm_list &&
+         !add_tool_if_present(tools, create_tool(kListAlarmsTool,
+                                                 kListAlarmsDescription,
+                                                 create_object_schema()))) ||
+        (available.alarm_delete &&
+         !add_tool_if_present(tools,
+                              create_target_tool(kDeleteAlarmTool, kDeleteAlarmDescription))) ||
+        (available.countdown_set && !add_tool_if_present(tools, create_countdown_tool())) ||
+        (available.countdown_cancel &&
+         !add_tool_if_present(tools,
+                              create_target_tool(kCancelCountdownTool,
+                                                 kCancelCountdownDescription))) ||
+        (available.pomodoro && !add_tool_if_present(tools, create_pomodoro_tool())) ||
+        (available.weather_city && !add_tool_if_present(tools, create_weather_city_tool()))) {
         cJSON_Delete(tools);
         cJSON_Delete(result);
         return nullptr;

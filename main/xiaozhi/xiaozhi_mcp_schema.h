@@ -9,15 +9,26 @@ extern const char kDeviceStatusTool[];
 extern const char kSetVolumeTool[];
 extern const char kSetAlarmTool[];
 extern const char kDisableAlarmTool[];
+extern const char kListAlarmsTool[];
+extern const char kDeleteAlarmTool[];
 extern const char kSetCountdownTool[];
+extern const char kCancelCountdownTool[];
 extern const char kPomodoroControlTool[];
 extern const char kSetWeatherCityTool[];
 
-cJSON *create_tools_list_result(bool alarm_enabled,
-                                bool alarm_disable_enabled,
-                                bool countdown_enabled,
-                                bool pomodoro_enabled,
-                                bool weather_city_enabled);
+// 每个字段对应一个已注册 handler 的工具；未注册的工具不会公布。
+struct ToolAvailability {
+    bool alarm_set;
+    bool alarm_disable;
+    bool alarm_list;
+    bool alarm_delete;
+    bool countdown_set;
+    bool countdown_cancel;
+    bool pomodoro;
+    bool weather_city;
+};
+
+cJSON *create_tools_list_result(const ToolAvailability &tools);
 cJSON *create_initialize_result(const char *app_version);
 
 } // namespace xiaozhi_mcp_schema

@@ -18,6 +18,8 @@
 #endif
 
 #include <atomic>
+#include <memory>
+#include <new>
 #include <cstdio>
 #include <string.h>
 
@@ -35,9 +37,14 @@ constexpr int kJsonRpcMethodNotFound = -32601;
 constexpr int kJsonRpcInvalidParams = -32602;
 constexpr int kJsonRpcInternalError = -32603;
 constexpr size_t kToolResultTextLen = 256;
+// 列表工具返回纯文本，最坏 16 个闹钟 + 4 个倒计时约 2KB；整包回复写入 4KB 接收缓冲，需留出余量。
+constexpr size_t kListResultTextLen = 2304;
 
 using xiaozhi_mcp_schema::kDeviceStatusTool;
+using xiaozhi_mcp_schema::kCancelCountdownTool;
+using xiaozhi_mcp_schema::kDeleteAlarmTool;
 using xiaozhi_mcp_schema::kDisableAlarmTool;
+using xiaozhi_mcp_schema::kListAlarmsTool;
 using xiaozhi_mcp_schema::kPomodoroControlTool;
 using xiaozhi_mcp_schema::kSetAlarmTool;
 using xiaozhi_mcp_schema::kSetCountdownTool;
@@ -50,6 +57,9 @@ using xiaozhi_mcp_json::add_string;
 std::atomic<bool> s_volume_save_pending{false};
 XiaozhiMcpAlarmHandler s_alarm_handler = nullptr;
 XiaozhiMcpAlarmDisableHandler s_alarm_disable_handler = nullptr;
+XiaozhiMcpAlarmListHandler s_alarm_list_handler = nullptr;
+XiaozhiMcpTargetHandler s_alarm_delete_handler = nullptr;
+XiaozhiMcpTargetHandler s_countdown_cancel_handler = nullptr;
 XiaozhiMcpCountdownHandler s_countdown_handler = nullptr;
 XiaozhiMcpPomodoroHandler s_pomodoro_handler = nullptr;
 XiaozhiMcpWeatherCityHandler s_weather_city_handler = nullptr;
@@ -164,6 +174,37 @@ cJSON *call_disable_alarm()
                : create_tool_content(result[0] ? result : "alarm disable rejected", true);
 }
 
+cJSON *call_list_alarms()
+{
+    if (!s_alarm_list_handler) {
+        return nullptr;
+    }
+    std::unique_ptr<char[]> result(new (std::nothrow) char[kListResultTextLen]());
+    if (!result) {
+        return nullptr;
+    }
+    return s_alarm_list_handler(result.get(), kListResultTextLen)
+               ? create_tool_content(result.get(), false)
+               : create_tool_content(result[0] ? result.get() : "alarm list unavailable", true);
+}
+
+cJSON *call_target(XiaozhiMcpTargetHandler handler,
+                   const cJSON *arguments,
+                   const char *rejected_text)
+{
+    if (!handler) {
+        return nullptr;
+    }
+    XiaozhiMcpTargetRequest request = {};
+    if (!xiaozhi_mcp_arguments::parse_target(arguments, &request)) {
+        return nullptr;
+    }
+    char result[kToolResultTextLen] = {};
+    return handler(request, result, sizeof(result))
+               ? create_tool_content(result, false)
+               : create_tool_content(result[0] ? result : rejected_text, true);
+}
+
 cJSON *call_countdown(const cJSON *arguments)
 {
     if (!s_countdown_handler) {
@@ -251,6 +292,32 @@ cJSON *create_tool_call_result(const cJSON *params,
             return create_tool_content("alarm unchanged while exiting Xiaozhi", false);
         }
         return call_disable_alarm();
+    }
+    if (strcmp(name->valuestring, kListAlarmsTool) == 0 && s_alarm_list_handler) {
+        return call_list_alarms();
+    }
+    if (strcmp(name->valuestring, kDeleteAlarmTool) == 0 && s_alarm_delete_handler) {
+        if (!allow_alarm_disable) {
+            return create_tool_content("alarm unchanged while exiting Xiaozhi", false);
+        }
+        cJSON *result = call_target(s_alarm_delete_handler, arguments, "alarm delete rejected");
+        if (!result) {
+            *error_code = kJsonRpcInvalidParams;
+            *error_message = "Provide exactly one of id (1-255) or all=true";
+        }
+        return result;
+    }
+    if (strcmp(name->valuestring, kCancelCountdownTool) == 0 && s_countdown_cancel_handler) {
+        if (!allow_alarm_disable) {
+            return create_tool_content("countdown unchanged while exiting Xiaozhi", false);
+        }
+        cJSON *result =
+            call_target(s_countdown_cancel_handler, arguments, "countdown cancel rejected");
+        if (!result) {
+            *error_code = kJsonRpcInvalidParams;
+            *error_message = "Provide exactly one of id (1-255) or all=true";
+        }
+        return result;
     }
     if (strcmp(name->valuestring, kSetCountdownTool) == 0 && s_countdown_handler) {
         cJSON *result = call_countdown(arguments);
@@ -393,11 +460,16 @@ XiaozhiMcpMessageResult xiaozhi_mcp_handle_message(const char *message,
     if (strcmp(method, kMcpInitializeMethod) == 0) {
         result = xiaozhi_mcp_schema::create_initialize_result(APP_VERSION);
     } else if (strcmp(method, kMcpToolsListMethod) == 0) {
-        result = xiaozhi_mcp_schema::create_tools_list_result(s_alarm_handler != nullptr,
-                                                              s_alarm_disable_handler != nullptr,
-                                                              s_countdown_handler != nullptr,
-                                                              s_pomodoro_handler != nullptr,
-                                                              s_weather_city_handler != nullptr);
+        xiaozhi_mcp_schema::ToolAvailability available = {};
+        available.alarm_set = s_alarm_handler != nullptr;
+        available.alarm_disable = s_alarm_disable_handler != nullptr;
+        available.alarm_list = s_alarm_list_handler != nullptr;
+        available.alarm_delete = s_alarm_delete_handler != nullptr;
+        available.countdown_set = s_countdown_handler != nullptr;
+        available.countdown_cancel = s_countdown_cancel_handler != nullptr;
+        available.pomodoro = s_pomodoro_handler != nullptr;
+        available.weather_city = s_weather_city_handler != nullptr;
+        result = xiaozhi_mcp_schema::create_tools_list_result(available);
     } else if (strcmp(method, kMcpToolsCallMethod) == 0) {
         result = create_tool_call_result(params,
                                          allow_alarm_disable,
@@ -447,6 +519,21 @@ void xiaozhi_mcp_register_alarm_handler(XiaozhiMcpAlarmHandler handler)
 void xiaozhi_mcp_register_alarm_disable_handler(XiaozhiMcpAlarmDisableHandler handler)
 {
     s_alarm_disable_handler = handler;
+}
+
+void xiaozhi_mcp_register_alarm_list_handler(XiaozhiMcpAlarmListHandler handler)
+{
+    s_alarm_list_handler = handler;
+}
+
+void xiaozhi_mcp_register_alarm_delete_handler(XiaozhiMcpTargetHandler handler)
+{
+    s_alarm_delete_handler = handler;
+}
+
+void xiaozhi_mcp_register_countdown_cancel_handler(XiaozhiMcpTargetHandler handler)
+{
+    s_countdown_cancel_handler = handler;
 }
 
 void xiaozhi_mcp_register_countdown_handler(XiaozhiMcpCountdownHandler handler)
