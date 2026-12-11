@@ -1,6 +1,7 @@
 // 构建并刷新设置页及其菜单交互。
 #include "ui_boot_settings.h"
 
+#include "alarm_menu_policy.h"
 #include "alarm_services.h"
 #include "app_constexpr.h"
 #include "app_metadata.h"
@@ -10,6 +11,7 @@
 #include "ota_runtime_state.h"
 #include "ota_services.h"
 #include "ui_page_state.h"
+#include "ui_settings_alarm_list.h"
 #include "ui_settings_content.h"
 #include "ui_settings_feedback.h"
 #include "ui_settings_layout.h"
@@ -35,6 +37,15 @@ struct SettingsRenderWorkspace {
     char secondary_items[kSettingsSecondaryMaxCount][kSettingsSecondaryTextSize];
 };
 
+// 闹钟列表子模式下本次渲染要用的行信息；不在该模式时 active 为 false。
+struct AlarmListRenderInfo {
+    bool active = false;
+    int page_start = 0;
+    int visible_rows = 0; // 当前页实际显示的行数（<= kAlarmMenuRowsPerPage）
+    int row_count = 0;
+    const AlarmMenuModel *model = nullptr;
+};
+
 struct SettingsRenderCache {
     uint32_t magic;
     lv_obj_t *settings_root;
@@ -44,9 +55,11 @@ struct SettingsRenderCache {
     int ota_progress;
     int ota_speed;
     int page_order_selection;
+    int alarm_list_rows;
     bool focus_secondary;
     bool page_order_mode;
     bool page_toggle_mode;
+    bool alarm_list_mode;
 };
 
 // update_settings_page() is serialized by the UI task. Keep its complete text
@@ -168,6 +181,7 @@ void reset_settings_render_cache()
     cache.ota_progress = -2;
     cache.ota_speed = -2;
     cache.page_order_selection = -1;
+    cache.alarm_list_rows = -1;
 }
 
 SettingsRenderCache &settings_render_cache()
@@ -355,7 +369,8 @@ namespace {
 bool settings_render_selection_changed(int primary,
                                        int selected,
                                        const SettingsNavigationSnapshot &navigation,
-                                       const OtaRuntimeSnapshot &ota)
+                                       const OtaRuntimeSnapshot &ota,
+                                       const AlarmListRenderInfo &alarm_list)
 {
     SettingsRenderCache &cache = settings_render_cache();
     lv_obj_t *settings_root = auxiliary_page_root(AuxiliaryPage::kSettings);
@@ -365,6 +380,8 @@ bool settings_render_selection_changed(int primary,
                              navigation.focus_secondary != cache.focus_secondary ||
                              navigation.page_toggle_mode != cache.page_toggle_mode ||
                              navigation.page_order_mode != cache.page_order_mode ||
+                             navigation.alarm_list_mode != cache.alarm_list_mode ||
+                             alarm_list.row_count != cache.alarm_list_rows ||
                              navigation.page_order_selection != cache.page_order_selection ||
                              ota.state != cache.ota_state ||
                              ota.progress != cache.ota_progress ||
@@ -376,6 +393,8 @@ bool settings_render_selection_changed(int primary,
         cache.focus_secondary = navigation.focus_secondary;
         cache.page_toggle_mode = navigation.page_toggle_mode;
         cache.page_order_mode = navigation.page_order_mode;
+        cache.alarm_list_mode = navigation.alarm_list_mode;
+        cache.alarm_list_rows = alarm_list.row_count;
         cache.page_order_selection = navigation.page_order_selection;
         cache.ota_state = ota.state;
         cache.ota_progress = ota.progress;
@@ -404,9 +423,31 @@ bool layout_settings_secondary_slot(
     int visible_order_count,
     const uint8_t *visible_order_pages,
     const SettingsNavigationSnapshot &navigation,
+    const AlarmListRenderInfo &alarm_list,
     char secondary_items[][kSettingsSecondaryTextSize])
 {
     int slot = kSettingsPrimaryCount + index;
+    if (alarm_list.active) {
+        // 与网络/声音菜单相同的单列行布局，每页最多 kAlarmMenuRowsPerPage 行。
+        if (index >= alarm_list.visible_rows) {
+            set_obj_visible(s_settings_labels[slot], false);
+            hide_settings_switch_slot(index);
+            return false;
+        }
+        lv_obj_set_pos(s_settings_labels[slot],
+                       settings_layout::kSettingsSecondaryX,
+                       settings_layout::kSettingsListRowY[index]);
+        lv_obj_set_size(s_settings_labels[slot],
+                        settings_layout::kSettingsSecondaryW,
+                        settings_layout::kSettingsSecondaryH);
+        if (s_settings_switch_dots[index]) {
+            lv_obj_set_pos(s_settings_switch_dots[index],
+                           settings_layout::kSettingsSwitchDotX,
+                           settings_layout::kSettingsListRowY[index] +
+                               settings_layout::kSettingsSwitchDotYOffset);
+        }
+        return true;
+    }
     if (navigation.page_order_mode || navigation.page_toggle_mode) {
         int manager_item_count = navigation.page_order_mode ? visible_order_count : kWorkPageCount;
         if (index >= manager_item_count) {
@@ -480,11 +521,17 @@ void update_settings_switch_slot(int index,
                                  int selected,
                                  bool visible,
                                  const SettingsNavigationSnapshot &navigation,
-                                 const SettingsSecondaryStateSnapshot &secondary_state)
+                                 const SettingsSecondaryStateSnapshot &secondary_state,
+                                 const AlarmListRenderInfo &alarm_list)
 {
     bool dot_visible = false;
     bool dot_on = false;
-    if (visible && primary == kSettingsPrimarySound) {
+    if (visible && alarm_list.active) {
+        const AlarmMenuRow row =
+            alarm_menu_row(*alarm_list.model, alarm_list.page_start + index);
+        dot_visible = row.dot_visible;
+        dot_on = row.dot_on;
+    } else if (visible && primary == kSettingsPrimarySound) {
         if (index >= kSoundSettingsHourlyItem) {
             dot_visible = true;
             dot_on = index == kSoundSettingsHourlyItem
@@ -523,10 +570,13 @@ bool update_settings_secondary_items(
     bool selection_changed,
     const SettingsNavigationSnapshot &navigation,
     const SettingsSecondaryStateSnapshot &secondary_state,
+    const AlarmListRenderInfo &alarm_list,
     char secondary_items[][kSettingsSecondaryTextSize])
 {
     bool changed = false;
     int secondary_count = settings_secondary_count(primary);
+    // 闹钟列表里 selected 是整张列表的行号，换算成当前页内的槽位。
+    const int selected_slot = alarm_list.active ? selected - alarm_list.page_start : selected;
     int visible_order_indices[kWorkPageCount] = {};
     uint8_t visible_order_pages[kWorkPageCount] = {};
     int visible_order_count = navigation.page_order_mode
@@ -545,11 +595,14 @@ bool update_settings_secondary_items(
                                             visible_order_count,
                                             visible_order_pages,
                                             navigation,
+                                            alarm_list,
                                             secondary_items)) {
             continue;
         }
         bool visible = i < secondary_count;
-        if (navigation.page_order_mode) {
+        if (alarm_list.active) {
+            visible = i < alarm_list.visible_rows;
+        } else if (navigation.page_order_mode) {
             visible = i < visible_order_count;
         } else if (navigation.page_toggle_mode) {
             visible = i < kWorkPageCount;
@@ -559,15 +612,24 @@ bool update_settings_secondary_items(
             changed |= set_label_text_if_changed(s_settings_labels[slot], secondary_items[i]);
             if (selection_changed) {
                 int order_index = navigation.page_order_mode ? visible_order_indices[i] : -1;
-                bool selected_item = navigation.page_order_mode
+                bool selected_item = alarm_list.active
+                                         ? i == selected_slot
+                                     : navigation.page_order_mode
                                          ? order_index == navigation.page_order_selection
                                      : navigation.page_toggle_mode
                                          ? i == selected
                                          : (navigation.focus_secondary && i == selected);
                 style_settings_item(s_settings_labels[slot], selected_item);
+                if (alarm_list.active) {
+                    // 右侧留出开关指示点的位置，长文字被裁切而不是压到指示点上。
+                    lv_obj_set_style_pad_right(s_settings_labels[slot],
+                                               settings_layout::kSettingsGridSwitchLabelRightPadding + 4,
+                                               LV_PART_MAIN);
+                }
                 const bool compact_grid_item =
-                    (primary == kSettingsPrimarySystem && i < kSystemSettingsGridItemCount) ||
-                    (primary == kSettingsPrimaryDisplay && i < kDisplaySettingsGridItemCount);
+                    !alarm_list.active &&
+                    ((primary == kSettingsPrimarySystem && i < kSystemSettingsGridItemCount) ||
+                     (primary == kSettingsPrimaryDisplay && i < kDisplaySettingsGridItemCount));
                 if (compact_grid_item) {
                     const bool display_switch_item =
                         primary == kSettingsPrimaryDisplay &&
@@ -590,7 +652,7 @@ bool update_settings_secondary_items(
             }
         }
         update_settings_switch_slot(
-            i, primary, selected, visible, navigation, secondary_state);
+            i, primary, selected_slot, visible, navigation, secondary_state, alarm_list);
     }
     return changed;
 }
@@ -618,22 +680,39 @@ bool update_settings_page()
     memset(&workspace, 0, sizeof(workspace));
     SettingsNavigationSnapshot navigation = settings_navigation_snapshot();
     int primary = clamp_settings_primary(navigation.primary_selection);
-    int selected = clamp_settings_selection_for_mode(primary,
-                                                     navigation.selection,
-                                                     navigation.page_toggle_mode);
+    int selected = clamp_settings_navigation_selection(navigation);
     if (navigation.page_order_mode) {
         navigation.page_order_selection =
             valid_enabled_work_page_order_index(navigation.page_order_selection);
     }
+    AlarmListRenderInfo alarm_list;
+    if (navigation.alarm_list_mode) {
+        const AlarmMenuModel &model = settings_alarm_menu_refresh();
+        alarm_list.active = true;
+        alarm_list.model = &model;
+        alarm_list.row_count = alarm_menu_row_count(model);
+        selected = alarm_menu_clamp_selection(model, selected);
+        alarm_list.page_start = alarm_menu_page_start(selected);
+        alarm_list.visible_rows = alarm_list.row_count - alarm_list.page_start;
+        if (alarm_list.visible_rows > kAlarmMenuRowsPerPage) {
+            alarm_list.visible_rows = kAlarmMenuRowsPerPage;
+        }
+        for (int i = 0; i < alarm_list.visible_rows; ++i) {
+            alarm_menu_row_text(model,
+                                alarm_list.page_start + i,
+                                workspace.secondary_items[i],
+                                kSettingsSecondaryTextSize);
+        }
+    }
     const SettingsSecondaryStateSnapshot secondary_state =
         settings_secondary_state_snapshot(primary, navigation);
 
-    if (!navigation.page_order_mode && !navigation.page_toggle_mode) {
+    if (!navigation.page_order_mode && !navigation.page_toggle_mode && !navigation.alarm_list_mode) {
         populate_settings_secondary_items(
             primary, secondary_state, workspace.secondary_items);
     }
     bool selection_changed =
-        settings_render_selection_changed(primary, selected, navigation, ota);
+        settings_render_selection_changed(primary, selected, navigation, ota, alarm_list);
     bool changed = selection_changed;
     changed |= update_settings_primary_items(primary, selection_changed);
     changed |= update_settings_secondary_items(primary,
@@ -641,6 +720,7 @@ bool update_settings_page()
                                                selection_changed,
                                                navigation,
                                                secondary_state,
+                                               alarm_list,
                                                workspace.secondary_items);
     bool ota_panel_visible = primary == kSettingsPrimarySystem && selected == kSystemSettingsOtaItem;
     changed |= update_settings_ota_panel(ota_panel_visible, ota);

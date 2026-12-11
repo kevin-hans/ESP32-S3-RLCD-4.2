@@ -5,6 +5,7 @@ enum class SettingsConfirmation {
     kFactoryReset,
     kOfflineDisable,
     kWeatherCityClear,
+    kAlarmClearAll,
 };
 
 bool settings_confirmation_pending(SettingsConfirmation confirmation);

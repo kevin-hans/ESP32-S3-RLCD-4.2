@@ -2,6 +2,8 @@
 #include "ui_settings_navigation.h"
 
 #include "active_work_page_state.h"
+#include "alarm_menu_policy.h"
+#include "alarm_services.h"
 #include "app_tick_time.h"
 #include "device_settings_persistence.h"
 #include "ui_settings_activity_state.h"
@@ -68,6 +70,7 @@ void reset_settings_navigation_state()
     navigation.focus_secondary = false;
     navigation.page_toggle_mode = false;
     navigation.page_order_mode = false;
+    navigation.alarm_list_mode = false;
     settings_navigation_store(navigation);
     reset_settings_confirmation();
 }
@@ -103,6 +106,22 @@ int clamp_settings_secondary(int primary, int selected)
     return clamp_selection_to_count(selected, count);
 }
 
+int settings_alarm_list_row_count()
+{
+    AlarmSnapshot snapshot = {};
+    alarm_get_snapshot(&snapshot);
+    return alarm_menu_row_count(snapshot.alarm_count, snapshot.countdown_count);
+}
+
+int clamp_settings_navigation_selection(const SettingsNavigationSnapshot &navigation)
+{
+    const int primary = clamp_settings_primary(navigation.primary_selection);
+    if (navigation.alarm_list_mode) {
+        return clamp_selection_to_count(navigation.selection, settings_alarm_list_row_count());
+    }
+    return clamp_settings_selection_for_mode(primary, navigation.selection, navigation.page_toggle_mode);
+}
+
 int clamp_settings_selection_for_mode(int primary, int selected, bool page_toggle_mode)
 {
     if (!page_toggle_mode) {
@@ -117,7 +136,10 @@ void handle_settings_key_short()
     SettingsNavigationSnapshot navigation = settings_navigation_snapshot();
     int primary = clamp_settings_primary(navigation.primary_selection);
     navigation.primary_selection = primary;
-    if (navigation.page_order_mode) {
+    if (navigation.alarm_list_mode) {
+        const int rows = settings_alarm_list_row_count();
+        navigation.selection = (clamp_selection_to_count(navigation.selection, rows) + 1) % rows;
+    } else if (navigation.page_order_mode) {
         navigation.page_order_selection =
             next_enabled_work_page_order_index(navigation.page_order_selection);
     } else if (navigation.page_toggle_mode) {
@@ -142,6 +164,17 @@ void handle_settings_key_long()
 {
     settings_activity_record(xTaskGetTickCount());
     SettingsNavigationSnapshot navigation = settings_navigation_snapshot();
+    if (navigation.alarm_list_mode) {
+        navigation.alarm_list_mode = false;
+        navigation.focus_secondary = true;
+        navigation.primary_selection = kSettingsPrimaryDisplay;
+        navigation.selection = kDisplaySettingsAlarmItem;
+        settings_navigation_store(navigation);
+        reset_settings_confirmation();
+        clear_settings_feedback();
+        notify_ui_task();
+        return;
+    }
     if (navigation.page_order_mode) {
         navigation.page_order_mode = false;
         navigation.focus_secondary = true;

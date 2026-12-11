@@ -13,6 +13,7 @@ bool snapshots_equal(const SettingsNavigationSnapshot &lhs,
     return lhs.focus_secondary == rhs.focus_secondary &&
            lhs.page_toggle_mode == rhs.page_toggle_mode &&
            lhs.page_order_mode == rhs.page_order_mode &&
+           lhs.alarm_list_mode == rhs.alarm_list_mode &&
            lhs.primary_selection == rhs.primary_selection &&
            lhs.selection == rhs.selection &&
            lhs.page_order_selection == rhs.page_order_selection;
@@ -25,6 +26,7 @@ int main()
     assert(!initial.focus_secondary);
     assert(!initial.page_toggle_mode);
     assert(!initial.page_order_mode);
+    assert(!initial.alarm_list_mode);
     assert(initial.primary_selection == 0);
     assert(initial.selection == 0);
     assert(initial.page_order_selection == 0);
@@ -41,6 +43,26 @@ int main()
     second.primary_selection = 3;
     second.selection = 1;
     second.page_order_selection = 5;
+
+    // 闹钟列表标志与相邻字段互不干扰：各字段取满值时标志仍独立保存。
+    SettingsNavigationSnapshot alarm_list;
+    alarm_list.alarm_list_mode = true;
+    alarm_list.focus_secondary = true;
+    alarm_list.primary_selection = 255;
+    alarm_list.selection = 255;
+    alarm_list.page_order_selection = 255;
+    settings_navigation_store(alarm_list);
+    assert(snapshots_equal(settings_navigation_snapshot(), alarm_list));
+    alarm_list.alarm_list_mode = false;
+    settings_navigation_store(alarm_list);
+    assert(!settings_navigation_snapshot().alarm_list_mode);
+    assert(settings_navigation_snapshot().page_order_selection == 255);
+    alarm_list.alarm_list_mode = true;
+    alarm_list.page_order_selection = 0;
+    alarm_list.selection = 20; // 16 个闹钟 + 4 个倒计时 + 清空 = 21 行，最后一行行号为 20
+    settings_navigation_store(alarm_list);
+    assert(snapshots_equal(settings_navigation_snapshot(), alarm_list));
+    assert(settings_navigation_snapshot().selection == 20);
 
     settings_navigation_store(first);
     assert(snapshots_equal(settings_navigation_snapshot(), first));

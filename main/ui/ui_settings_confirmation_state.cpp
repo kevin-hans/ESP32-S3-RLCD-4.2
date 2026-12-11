@@ -7,6 +7,7 @@ namespace {
 std::atomic<bool> s_factory_reset_pending{false};
 std::atomic<bool> s_offline_disable_pending{false};
 std::atomic<bool> s_weather_city_clear_pending{false};
+std::atomic<bool> s_alarm_clear_all_pending{false};
 
 std::atomic<bool> *confirmation_slot(SettingsConfirmation confirmation)
 {
@@ -17,6 +18,8 @@ std::atomic<bool> *confirmation_slot(SettingsConfirmation confirmation)
         return &s_offline_disable_pending;
     case SettingsConfirmation::kWeatherCityClear:
         return &s_weather_city_clear_pending;
+    case SettingsConfirmation::kAlarmClearAll:
+        return &s_alarm_clear_all_pending;
     }
     return nullptr;
 }
@@ -49,4 +52,5 @@ void settings_confirmation_clear_all()
     s_factory_reset_pending.store(false, std::memory_order_release);
     s_offline_disable_pending.store(false, std::memory_order_release);
     s_weather_city_clear_pending.store(false, std::memory_order_release);
+    s_alarm_clear_all_pending.store(false, std::memory_order_release);
 }

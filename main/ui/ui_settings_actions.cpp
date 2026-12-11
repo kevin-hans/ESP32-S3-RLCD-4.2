@@ -2,6 +2,7 @@
 #include "ui_settings_actions.h"
 
 #include "active_work_page_state.h"
+#include "alarm_menu_policy.h"
 #include "alarm_services.h"
 #include "app_constexpr.h"
 #include "app_event_group.h"
@@ -24,6 +25,7 @@
 #include "ui_info_page_state.h"
 #include "ui_gallery_rotation_state.h"
 #include "ui_settings_activity_state.h"
+#include "ui_settings_alarm_list.h"
 #include "ui_settings_confirmation_state.h"
 #include "ui_settings_feedback.h"
 #include "ui_settings_navigation.h"
@@ -69,6 +71,11 @@ constexpr const char *kXiaozhiAutoReturnDisabledFeedback = "小智节能已关�
 constexpr const char *kGalleryRotationBuiltinFeedback = "默认图片固定24h";
 constexpr const char *kGalleryRotationFeedbackFormat = "图片切换 %s";
 constexpr const char *kAlarmDisabledFeedback = "闹钟已关闭";
+constexpr const char *kAlarmEnabledFeedback = "闹钟已开启";
+constexpr const char *kAlarmListInstructionFeedback = "BOOT开关 KEY下一项";
+constexpr const char *kCountdownCancelledFeedback = "倒计时已取消";
+constexpr const char *kAlarmClearConfirmFeedback = "再次按 BOOT 清空";
+constexpr const char *kAlarmClearedFeedback = "已清空";
 constexpr const char *kAlarmSetByXiaozhiFeedback = "请通过小智AI设置";
 constexpr const char *kWorkPageFeedbackFormat = "%s%s";
 constexpr const char *kWorkPageEnabledSuffix = "已开启";
@@ -123,6 +130,11 @@ constexpr const char *kSettingsActionTexts[] = {
     kGalleryRotationBuiltinFeedback,
     kGalleryRotationFeedbackFormat,
     kAlarmDisabledFeedback,
+    kAlarmEnabledFeedback,
+    kAlarmListInstructionFeedback,
+    kCountdownCancelledFeedback,
+    kAlarmClearConfirmFeedback,
+    kAlarmClearedFeedback,
     kAlarmSetByXiaozhiFeedback,
     kWorkPageFeedbackFormat,
     kWorkPageEnabledSuffix,
@@ -357,6 +369,57 @@ void handle_sound_settings_action(int selected)
     }
 }
 
+void handle_alarm_list_settings_action()
+{
+    SettingsNavigationSnapshot navigation = settings_navigation_snapshot();
+    const AlarmMenuModel &model = settings_alarm_menu_refresh();
+    const int row = alarm_menu_clamp_selection(model, navigation.selection);
+    const AlarmMenuRow info = alarm_menu_row(model, row);
+    if (info.kind != AlarmMenuRowKind::kClearAll) {
+        settings_confirmation_clear(SettingsConfirmation::kAlarmClearAll);
+    }
+    switch (info.kind) {
+    case AlarmMenuRowKind::kAlarm: {
+        const bool enable = !info.dot_on;
+        if (!alarm_set_entry_enabled(info.id, enable, /*persist_now=*/true)) {
+            set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+            return;
+        }
+        set_settings_feedback(enable ? kAlarmEnabledFeedback : kAlarmDisabledFeedback,
+                              kSettingsFeedbackDefaultMs);
+        return;
+    }
+    case AlarmMenuRowKind::kCountdown:
+        if (!countdown_cancel(info.id)) {
+            set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+            return;
+        }
+        set_settings_feedback(kCountdownCancelledFeedback, kSettingsFeedbackDefaultMs);
+        return;
+    case AlarmMenuRowKind::kClearAll: {
+        if (!settings_confirmation_pending(SettingsConfirmation::kAlarmClearAll)) {
+            settings_confirmation_request(SettingsConfirmation::kAlarmClearAll);
+            set_settings_feedback(kAlarmClearConfirmFeedback, kSettingsTimeoutMs);
+            return;
+        }
+        settings_confirmation_clear(SettingsConfirmation::kAlarmClearAll);
+        (void)countdown_cancel_all();
+        (void)alarm_remove_all(/*persist_now=*/true);
+        navigation.selection = 0;
+        settings_navigation_store(navigation);
+        // 删除后若保存失败，alarm_services 会保留待保存标记，稍后重试，这里不必回滚。
+        set_settings_feedback(kAlarmClearedFeedback, kSettingsFeedbackDefaultMs);
+        return;
+    }
+    case AlarmMenuRowKind::kEmpty:
+        set_settings_feedback(kAlarmSetByXiaozhiFeedback, kSettingsFeedbackInstructionMs);
+        return;
+    case AlarmMenuRowKind::kNone:
+    default:
+        return;
+    }
+}
+
 void handle_display_settings_action(int selected)
 {
     SettingsNavigationSnapshot navigation = settings_navigation_snapshot();
@@ -421,15 +484,12 @@ void handle_display_settings_action(int selected)
         return;
     }
     if (selected == kDisplaySettingsAlarmItem) {
-        if (!alarm_is_enabled()) {
-            set_settings_feedback(kAlarmSetByXiaozhiFeedback, kSettingsFeedbackInstructionMs);
-            return;
-        }
-        if (!alarm_disable()) {
-            set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
-            return;
-        }
-        set_settings_feedback(kAlarmDisabledFeedback, kSettingsFeedbackDefaultMs);
+        navigation.page_toggle_mode = false;
+        navigation.page_order_mode = false;
+        navigation.alarm_list_mode = true;
+        navigation.selection = 0;
+        settings_navigation_store(navigation);
+        set_settings_feedback(kAlarmListInstructionFeedback, kSettingsFeedbackInstructionMs);
         return;
     }
     if (selected == kDisplaySettingsXiaozhiAutoReturnItem) {
@@ -573,10 +633,9 @@ void handle_settings_action()
     if (primary < 0 || primary >= kSettingsPrimaryCount) {
         primary = kSettingsPrimaryNetwork;
     }
-    int selected = clamp_settings_selection_for_mode(primary,
-                                                     navigation.selection,
-                                                     navigation.page_toggle_mode);
-    if (navigation.primary_selection != primary || navigation.selection != selected) {
+    const bool primary_was_invalid = navigation.primary_selection != primary;
+    int selected = clamp_settings_navigation_selection(navigation);
+    if (primary_was_invalid || navigation.selection != selected) {
         navigation.primary_selection = primary;
         navigation.selection = selected;
         settings_navigation_store(navigation);
@@ -584,6 +643,10 @@ void handle_settings_action()
     settings_activity_record(xTaskGetTickCount());
     if (navigation.page_order_mode) {
         handle_page_order_settings_action();
+        return;
+    }
+    if (navigation.alarm_list_mode) {
+        handle_alarm_list_settings_action();
         return;
     }
     if (!navigation.focus_secondary) {

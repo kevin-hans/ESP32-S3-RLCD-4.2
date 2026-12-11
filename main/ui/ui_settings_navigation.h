@@ -8,6 +8,10 @@ int settings_secondary_count(int primary);
 int clamp_settings_primary(int primary);
 int clamp_settings_secondary(int primary, int selected);
 int clamp_settings_selection_for_mode(int primary, int selected, bool page_toggle_mode);
+// 按当前所处的子模式（页面开关/闹钟列表/普通二级菜单）限制选择范围。
+int clamp_settings_navigation_selection(const SettingsNavigationSnapshot &navigation);
+// 设备端闹钟列表的总行数（闹钟 + 倒计时 + 清空，或一行占位）。
+int settings_alarm_list_row_count();
 void reset_settings_confirmation();
 void reset_settings_navigation_state();
 void enter_settings_primary_navigation();

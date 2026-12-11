@@ -11,6 +11,7 @@ constexpr uint32_t kPageOrderModeBit = 1U << 2;
 constexpr uint32_t kPrimarySelectionShift = 3;
 constexpr uint32_t kSelectionShift = 11;
 constexpr uint32_t kPageOrderSelectionShift = 19;
+constexpr uint32_t kAlarmListModeBit = 1U << 27; // 19..26 是 page_order_selection
 constexpr uint32_t kFieldMask = 0xffU;
 
 std::atomic<uint32_t> s_settings_navigation_state{0};
@@ -30,12 +31,15 @@ constexpr uint32_t encode_settings_navigation(const SettingsNavigationSnapshot &
     return (state.focus_secondary ? kFocusSecondaryBit : 0U) |
            (state.page_toggle_mode ? kPageToggleModeBit : 0U) |
            (state.page_order_mode ? kPageOrderModeBit : 0U) |
+           (state.alarm_list_mode ? kAlarmListModeBit : 0U) |
            encode_field(state.primary_selection, kPrimarySelectionShift) |
            encode_field(state.selection, kSelectionShift) |
            encode_field(state.page_order_selection, kPageOrderSelectionShift);
 }
 
-static_assert(kPageOrderSelectionShift + 8 <= 32,
+static_assert(kAlarmListModeBit == (1U << (kPageOrderSelectionShift + 8)),
+              "alarm list flag must sit right above the page order selection field");
+static_assert(kPageOrderSelectionShift + 8 < 32,
               "settings navigation snapshot must fit in one 32-bit atomic");
 static_assert((kFocusSecondaryBit | kPageToggleModeBit | kPageOrderModeBit) <
                   (1U << kPrimarySelectionShift),
@@ -49,6 +53,7 @@ SettingsNavigationSnapshot settings_navigation_snapshot()
     state.focus_secondary = (packed & kFocusSecondaryBit) != 0;
     state.page_toggle_mode = (packed & kPageToggleModeBit) != 0;
     state.page_order_mode = (packed & kPageOrderModeBit) != 0;
+    state.alarm_list_mode = (packed & kAlarmListModeBit) != 0;
     state.primary_selection = decode_field(packed, kPrimarySelectionShift);
     state.selection = decode_field(packed, kSelectionShift);
     state.page_order_selection = decode_field(packed, kPageOrderSelectionShift);
