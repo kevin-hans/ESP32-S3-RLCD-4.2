@@ -69,6 +69,11 @@ inline bool xiaozhi_user_requested_exit(const char *text)
         "停止对话",
         "退出对话",
         "结束对话",
+        "小智を終了",
+        "小智を閉じ",
+        "会話を終了",
+        "会話を終わり",
+        "会話をやめ",
     };
     for (const char *phrase : kExplicitExitPhrases) {
         if (strstr(text, phrase)) {
@@ -83,6 +88,8 @@ inline bool xiaozhi_user_requested_exit(const char *text)
         "退下", "退下。", "退下！", "退下？",
         "退下吧", "退下吧。", "退下吧！", "退下吧？",
         "你退下吧", "你退下吧。", "你退下吧！", "你退下吧？",
+        "終了", "終了。", "終了！", "終了？",
+        "やめて", "やめて。", "やめて！", "もういい", "もういい。", "もういいよ",
     };
     // 单独的结束动词代表退出；带“闹钟”等宾语的命令继续交给 MCP。
     for (const char *command : kStandaloneExitCommands) {

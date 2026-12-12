@@ -14,6 +14,7 @@
 #include "ui_loop_schedule.h"
 #include "ui_settings_activity_state.h"
 #include "ui_work_page_catalog.h"
+#include "ui_work_pages.h"
 #include "ui_xiaozhi_auto_return.h"
 #include "ui_xiaozhi.h"
 #include "xiaozhi_ai.h"
@@ -129,6 +130,14 @@ TickType_t ui_runtime_next_loop_delay_ticks(const struct tm &local,
             delay_candidates[2] = ui_nonzero_delay_ticks(
                 pdMS_TO_TICKS(subtitle_delay_ms));
         }
+    }
+    // 信息页的新闻/待办/倒数日/提醒列表多于一屏时每 15 秒换一页：该页属于“每分钟刷新一次”的低刷新页，要额外在 15 秒边界醒来。
+    if (active_page == kWorkPageInfo && info_page_screen() != 1 && // 行情屏一屏放得下，不翻页
+        !battery.low_battery_mode &&
+        !surfaces.setup_portal_active &&
+        !surfaces.auxiliary_page_requested()) {
+        const uint32_t into_group = static_cast<uint32_t>(sampled_wall_second % 15);
+        delay_candidates[1] = ui_nonzero_delay_ticks(pdMS_TO_TICKS((15 - into_group) * 1000U));
     }
     if (battery_blink_visible) {
         delay_candidates[3] = second_delay_ticks;

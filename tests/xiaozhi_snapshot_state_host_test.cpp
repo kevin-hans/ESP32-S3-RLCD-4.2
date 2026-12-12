@@ -1,5 +1,6 @@
 // 直接验证生产快照存储只在最终内容变化时通知 UI。
 #include "xiaozhi_snapshot_state.h"
+#include "i18n.h"
 
 #include "freertos/semphr.h"
 #include "ui_task_notify.h"
@@ -77,7 +78,7 @@ int main()
     XiaozhiAiSnapshot unavailable = {};
     xiaozhi_snapshot_get(&unavailable);
     assert(unavailable.state == kXiaozhiAiInactive);
-    assert(strcmp(unavailable.status, kXiaozhiDefaultStatus) == 0);
+    assert(strcmp(unavailable.status, tr(Str::XiaozhiPreparing)) == 0);
 
     assert(xiaozhi_snapshot_state_init());
     assert(s_mutex_create_count == 1);
@@ -132,7 +133,7 @@ int main()
     s_fail_mutex_take = false;
     assert(s_notify_count == notify_before_take_failure);
     assert(failed_read.state == kXiaozhiAiInactive);
-    assert(strcmp(failed_read.status, kXiaozhiDefaultStatus) == 0);
+    assert(strcmp(failed_read.status, tr(Str::XiaozhiPreparing)) == 0);
     activity = xiaozhi_snapshot_activity_load();
     assert(activity.state == kXiaozhiAiReady);
     assert(activity.activity_sequence == 2);

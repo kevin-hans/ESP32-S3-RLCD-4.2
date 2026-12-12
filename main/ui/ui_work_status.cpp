@@ -1,5 +1,6 @@
 // 统一构建和刷新非天气时钟工作页顶部状态栏。
 #include "ui_work_status.h"
+#include "i18n.h"
 
 #include "app_constexpr.h"
 #include "app_display_config.h"
@@ -65,7 +66,6 @@ struct WorkPageStatusState {
 EXT_RAM_BSS_ATTR WorkPageStatusState s_work_status_pages[kWorkPageCount] = {};
 int s_last_temp_trend_drawn = kTrendDrawCacheInvalid;
 int s_last_humi_trend_drawn = kTrendDrawCacheInvalid;
-static constexpr const char *kStatusDatePlaceholder = "----/--/-- / 星期-";
 static constexpr const char *kStatusSummaryPlaceholder = "--C --%";
 static constexpr size_t kStatusSensorSummaryTextSize = 32;
 static constexpr const char *kStatusSensorSummaryFormat = "%.0fC %.0f%%";
@@ -277,7 +277,7 @@ void build_work_page_status_bar(lv_obj_t *screen,
                                     kStatusDateY,
                                     kStatusDateW,
                                     kStatusDateH,
-                                    kStatusDatePlaceholder,
+                                    tr(Str::DatePlaceholder),
                                     &zh_font_16);
     if (labels.date) {
         lv_obj_set_style_text_align(labels.date, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);

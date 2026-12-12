@@ -14,6 +14,7 @@ const char *const kExpectedKeys[] = {
     "weather_city_v1",
     "asset_city_skip",
     "api_host",
+    "timezone",
     "offline_v1",
     "hourly_chime_v2",
     "hour_all_v1",
@@ -24,13 +25,16 @@ const char *const kExpectedKeys[] = {
     "page_mask_v3",
     "page_mask_v4",
     "page_mask_v5",
+    "page_mask_v6",
     "page_order_v1",
     "page_order_v2",
     "page_order_v3",
     "page_order_v4",
     "page_order_v5",
+    "page_order_v6",
     "xz_auto_ret_v1",
     "gallery_rot_v1",
+    "lang_v1",
 };
 
 std::map<std::string, std::string> g_values;
@@ -114,7 +118,7 @@ int main()
 {
     constexpr nvs_handle_t kNvs = 1;
     constexpr size_t kExpectedKeyCount = sizeof(kExpectedKeys) / sizeof(kExpectedKeys[0]);
-    static_assert(kExpectedKeyCount == 23,
+    static_assert(kExpectedKeyCount == 27,
                   "factory reset host test must enumerate every registered key");
 
     reset_store(true);

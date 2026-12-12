@@ -20,6 +20,7 @@ void expect_default_order()
 {
     const uint8_t expected[kWorkPageCount] = {
         kWorkPageWeatherClock,
+        kWorkPageInfo,
         kWorkPageGallery,
         kWorkPageWeatherBoard,
         kWorkPageFlipClock,
@@ -36,6 +37,7 @@ void expect_order_policy_boundaries()
 {
     const uint8_t default_order[kWorkPageCount] = {
         kWorkPageWeatherClock,
+        kWorkPageInfo,
         kWorkPageGallery,
         kWorkPageWeatherBoard,
         kWorkPageFlipClock,
@@ -50,7 +52,7 @@ void expect_order_policy_boundaries()
                                                    sizeof(default_order)));
     assert(work_page_order_policy::index_of(default_order,
                                              sizeof(default_order),
-                                             kWorkPageCalendar) == 4);
+                                             kWorkPageCalendar) == 5);
     assert(work_page_order_policy::index_of(nullptr,
                                              kWorkPageCount,
                                              kWorkPageCalendar) ==
@@ -73,6 +75,7 @@ void expect_order_policy_boundaries()
         kWorkPageFlipClock,
         kWorkPageWeatherBoard,
         kWorkPageGallery,
+        kWorkPageInfo,
         kWorkPageWeatherClock,
     };
     const uint8_t enabled = page_bit(kWorkPageXiaozhiAI) |
@@ -129,11 +132,13 @@ int main()
         "日历",
         "温湿历史",
         "小智AI",
+        "信息",
     };
     const WorkPageDataRequirements expected_data[kWorkPageCount] = {
         {true, false},
         {false, true},
         {true, false},
+        {false, false},
         {false, false},
         {false, false},
         {false, false},
@@ -185,12 +190,13 @@ int main()
     assert(!enabled_data.weather);
     assert(enabled_data.daily_saying);
     enabled_data = enabled_work_page_data_requirements(
-        page_bit(kWorkPageCalendar) | 0x80);
+        page_bit(kWorkPageCalendar) | page_bit(kWorkPageInfo));
     assert(!enabled_data.weather);
     assert(!enabled_data.daily_saying);
     assert(normalize_work_page_enabled_mask(all_pages) == all_pages);
     assert(normalize_work_page_enabled_mask(0) == all_pages);
-    assert(normalize_work_page_enabled_mask(0x80) == all_pages);
+    // 8 页刚好占满 8 位掩码：信息页单独存在时本身可作首页，不会被补上天气时钟。
+    assert(normalize_work_page_enabled_mask(page_bit(kWorkPageInfo)) == page_bit(kWorkPageInfo));
     assert(normalize_work_page_enabled_mask(page_bit(kWorkPageXiaozhiAI)) ==
            (page_bit(kWorkPageWeatherClock) | page_bit(kWorkPageXiaozhiAI)));
     assert(normalize_work_page_enabled_mask(page_bit(kWorkPageCalendar) |
@@ -216,6 +222,7 @@ int main()
         kWorkPageFlipClock,
         kWorkPageWeatherBoard,
         kWorkPageGallery,
+        kWorkPageInfo,
         kWorkPageWeatherClock,
     };
     work_page_order_replace(xiaozhi_first, sizeof(xiaozhi_first));
@@ -251,6 +258,7 @@ int main()
 
     const uint8_t default_order[kWorkPageCount] = {
         kWorkPageWeatherClock,
+        kWorkPageInfo,
         kWorkPageGallery,
         kWorkPageWeatherBoard,
         kWorkPageFlipClock,
@@ -264,6 +272,7 @@ int main()
         kWorkPageFlipClock,
         kWorkPageWeatherBoard,
         kWorkPageGallery,
+        kWorkPageInfo,
         kWorkPageWeatherClock,
         kWorkPageXiaozhiAI,
     };

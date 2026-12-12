@@ -1,5 +1,6 @@
 // 构建小智 MCP initialize 响应和工具 JSON schema，不执行具体工具业务。
 #include "xiaozhi_mcp_schema.h"
+#include "xiaozhi_mcp_dashboard.h"
 #include "xiaozhi_mcp_json.h"
 
 #include <initializer_list>
@@ -55,11 +56,11 @@ constexpr const char *kDeleteAlarmDescription =
 constexpr const char *kSetCountdownDescription =
     "Start a countdown reminder in seconds, for example 10 minutes is 600. Up to 4 countdowns can run at once. "
     "The optional label is shown on screen when it finishes. "
-    "Never use this tool for requests containing focus, 专注, or 番茄钟; those requests MUST use self.pomodoro.control.";
+    "Never use this tool for requests containing focus, 专注, 番茄钟, 集中, or ポモドーロ; those requests MUST use self.pomodoro.control.";
 constexpr const char *kCancelCountdownDescription =
     "Cancel one running countdown by id, or every countdown with all=true. Provide exactly one of id or all. Get ids from self.alarm.list.";
 constexpr const char *kPomodoroControlDescription =
-    "Control the focus Pomodoro timer. You MUST call this tool for every request containing focus, 专注, or 番茄钟, and MUST NOT claim that a timer started or changed unless the tool returned success. "
+    "Control the focus Pomodoro timer. You MUST call this tool for every request containing focus, 专注, 番茄钟, 集中, or ポモドーロ, and MUST NOT claim that a timer started or changed unless the tool returned success. "
     "Use start to create or replace it, cancel to stop it, and status to query it. "
     "Do not use alarm tools for focus or Pomodoro requests, and do not use this tool for ordinary reminders.";
 constexpr const char *kSetWeatherCityDescription =
@@ -388,7 +389,8 @@ cJSON *create_tools_list_result(const ToolAvailability &available)
                               create_target_tool(kCancelCountdownTool,
                                                  kCancelCountdownDescription))) ||
         (available.pomodoro && !add_tool_if_present(tools, create_pomodoro_tool())) ||
-        (available.weather_city && !add_tool_if_present(tools, create_weather_city_tool()))) {
+        (available.weather_city && !add_tool_if_present(tools, create_weather_city_tool())) ||
+        (available.dashboard && !xiaozhi_mcp_dashboard::append_tools(tools))) {
         cJSON_Delete(tools);
         cJSON_Delete(result);
         return nullptr;

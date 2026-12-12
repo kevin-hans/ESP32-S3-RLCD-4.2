@@ -10,12 +10,14 @@
 #include "sdl_preview_boot.h"
 #include "sdl_preview_calendar.h"
 #include "sdl_preview_clock.h"
+#include "sdl_preview_dashboard.h"
 #include "sdl_preview_flip_clock.h"
 #include "sdl_preview_gallery.h"
 #include "sdl_preview_history.h"
 #include "sdl_preview_mode.h"
 #include "sdl_preview_progress.h"
 #include "sdl_preview_settings.h"
+#include "app_language.h"
 #include "sdl_preview_weather.h"
 #include "sdl_preview_widgets.h"
 #include "sdl_preview_work_status.h"
@@ -253,6 +255,8 @@ static sdl_preview_mode::Selection build_selected_preview(const char *preview_mo
         build_weather_board_preview_ui();
     } else if (selection.info) {
         build_info_preview_ui();
+    } else if (selection.dashboard) {
+        build_dashboard_preview(lv_scr_act(), preview_mode);
     } else {
         g_clock.build(lv_scr_act());
         g_clock.populate_sample_data();
@@ -340,6 +344,11 @@ int main(int, char **)
     }
 
     init_lvgl_preview_display();
+    // WEATHER_CLOCK_SDL_LANG=ja 时预览日语文案，默认中文。
+    const char *preview_lang = getenv("WEATHER_CLOCK_SDL_LANG");
+    if (preview_lang && strcmp(preview_lang, "ja") == 0) {
+        language_set(Language::kJa);
+    }
     const char *screenshot_path = getenv("WEATHER_CLOCK_SDL_SCREENSHOT");
     const char *preview_mode = getenv("WEATHER_CLOCK_SDL_MODE");
 

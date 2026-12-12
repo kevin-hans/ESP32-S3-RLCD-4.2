@@ -6,3 +6,4 @@ bool save_work_page_settings();
 bool save_work_page_order();
 bool save_xiaozhi_auto_return_setting();
 bool save_gallery_rotation_setting();
+bool save_language_setting();

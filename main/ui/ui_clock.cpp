@@ -1,5 +1,7 @@
 // 构建和刷新天气时钟主页的时间、天气、温湿度和状态区域。
 #include "ui_clock.h"
+#include "ui_dashboard.h"
+#include "i18n.h"
 #include "ui_clock_header_objects.h"
 #include "ui_clock_sensor_objects.h"
 #include "ui_clock_surface_objects.h"
@@ -322,7 +324,7 @@ void build_clock_header(lv_obj_t *screen)
                                     kClockDateLabelY,
                                     kClockDateLabelWidth,
                                     kClockDateLabelHeight,
-                                    "----/--/-- / 星期-");
+                                    tr(Str::DatePlaceholder));
     if (objects.date_label) {
         lv_obj_set_style_text_align(objects.date_label, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
     } else {
@@ -440,7 +442,7 @@ void build_clock_weather_panel(lv_obj_t *screen)
                                     kClockWeatherInfoLabelY,
                                     kClockWeatherInfoLabelWidth,
                                     kClockWeatherInfoLabelHeight,
-                                    kClockWeatherInfoWaitingText);
+                                    tr(Str::ClockInfoWaiting));
     remember_lower_panel_object(objects.info_label);
     if (objects.info_label) {
         lv_label_set_long_mode(objects.info_label, LV_LABEL_LONG_CLIP);
@@ -632,4 +634,5 @@ void build_clock_ui()
     }
 
     build_setup_status_panel(screen);
+    build_dashboard_canvas(screen);
 }

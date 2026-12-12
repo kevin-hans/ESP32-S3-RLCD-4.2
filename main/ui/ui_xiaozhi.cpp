@@ -1,5 +1,6 @@
 // 构建并刷新小智 AI 工作页，复用反显时钟并以单色表情呈现官方情绪。
 #include "ui_xiaozhi.h"
+#include "i18n.h"
 #include "ui_views.h"
 
 #include "app_metadata.h"
@@ -41,18 +42,12 @@ constexpr int kDetailY = 224;
 constexpr int kDetailW = 248;
 constexpr int kDetailH = 58;
 constexpr uint32_t kPreparingDotsIntervalMs = 400;
-constexpr const char *kBindingPrefix = "绑定 ID: ";
-constexpr const char *kPreparingStatus = "小智准备中";
 constexpr int kPomodoroTitleY = 8;
 constexpr int kPomodoroStateY = 44;
 constexpr int kPomodoroModeY = 76;
 constexpr int kPomodoroTextW = 112;
 constexpr int kPomodoroTextH = 24;
 constexpr int kPomodoroTitleH = 30;
-constexpr const char *kPomodoroTitle = "番茄钟";
-constexpr const char *kPomodoroRunningText = "专注中";
-constexpr const char *kPomodoroCompletedText = "已完成";
-constexpr const char *kPomodoroMinuteSecondMode = "分 / 秒";
 constexpr const char *kWaveCanvasCreateFailedLog = "Xiaozhi wave canvas create failed";
 constexpr const char *kPreparingDotsCanvasCreateFailedLog =
     "Xiaozhi preparing dots canvas create failed";
@@ -65,6 +60,19 @@ lv_obj_t *s_xiaozhi_wave_canvas = nullptr;
 lv_color_t *s_face_canvas_buffer = nullptr;
 int s_last_clock_values[kClockCardCount] = {-1, -1, -1};
 XiaozhiAiState s_animation_state = kXiaozhiAiInactive;
+// 番茄钟标题是 24px 的专用小字库：中文和日文各一份，随语言切换。
+const lv_font_t *pomodoro_title_font()
+{
+    return language_get() == Language::kJa ? &jp_pomodoro_title_24 : &zh_pomodoro_title_24;
+}
+
+void apply_pomodoro_title_font(lv_obj_t *label)
+{
+    if (label) {
+        lv_obj_set_style_text_font(label, pomodoro_title_font(), LV_PART_MAIN);
+    }
+}
+
 lv_obj_t *s_pomodoro_title_label = nullptr;
 lv_obj_t *s_pomodoro_title_bold_label = nullptr;
 lv_obj_t *s_pomodoro_state_label = nullptr;
@@ -189,16 +197,18 @@ bool update_xiaozhi_clock_or_pomodoro(const struct tm &local,
         changed = true;
     }
     if (state_changed) {
-        changed |= set_label_text_if_changed(s_pomodoro_title_label, kPomodoroTitle);
-        changed |= set_label_text_if_changed(s_pomodoro_title_bold_label, kPomodoroTitle);
+        changed |= set_label_text_if_changed(s_pomodoro_title_label, tr(Str::PomodoroTitle));
+        changed |= set_label_text_if_changed(s_pomodoro_title_bold_label, tr(Str::PomodoroTitle));
+        apply_pomodoro_title_font(s_pomodoro_title_label);
+        apply_pomodoro_title_font(s_pomodoro_title_bold_label);
         changed |= set_label_text_if_changed(
             s_pomodoro_state_label,
-            pomodoro.state == kPomodoroCompleted ? kPomodoroCompletedText : kPomodoroRunningText);
+            pomodoro.state == kPomodoroCompleted ? tr(Str::PomodoroCompleted) : tr(Str::PomodoroRunning));
         changed |= set_label_text_if_changed(
             s_pomodoro_mode_label,
             pomodoro.state == kPomodoroCompleted
                 ? ""
-                : kPomodoroMinuteSecondMode);
+                : tr(Str::PomodoroMinSecMode));
     }
 
     int second_card_value = 0;
@@ -249,25 +259,25 @@ void build_xiaozhi_page()
     s_pomodoro_title_label = make_pomodoro_card_label(s_clock_cards[0],
                                                        kPomodoroTitleY,
                                                        kPomodoroTitleH,
-                                                       kPomodoroTitle,
-                                                       &zh_pomodoro_title_24);
+                                                       tr(Str::PomodoroTitle),
+                                                       pomodoro_title_font());
     s_pomodoro_title_bold_label = make_pomodoro_card_label(s_clock_cards[0],
                                                             kPomodoroTitleY,
                                                             kPomodoroTitleH,
-                                                            kPomodoroTitle,
-                                                            &zh_pomodoro_title_24);
+                                                            tr(Str::PomodoroTitle),
+                                                            pomodoro_title_font());
     if (s_pomodoro_title_bold_label) {
         lv_obj_set_x(s_pomodoro_title_bold_label, 1);
     }
     s_pomodoro_state_label = make_pomodoro_card_label(s_clock_cards[0],
                                                        kPomodoroStateY,
                                                        kPomodoroTextH,
-                                                       kPomodoroRunningText,
+                                                       tr(Str::PomodoroRunning),
                                                        &zh_font_16);
     s_pomodoro_mode_label = make_pomodoro_card_label(s_clock_cards[0],
                                                       kPomodoroModeY,
                                                       kPomodoroTextH,
-                                                      kPomodoroMinuteSecondMode,
+                                                      tr(Str::PomodoroMinSecMode),
                                                       &zh_font_16);
     set_pomodoro_labels_visible(false);
     s_last_clock_values[0] = -1;
@@ -346,7 +356,7 @@ bool update_xiaozhi_page(const struct tm &local)
 
     char detail[192] = {};
     if (snapshot.binding_code[0] != '\0') {
-        snprintf(detail, sizeof(detail), "%s%s", kBindingPrefix, snapshot.binding_code);
+        snprintf(detail, sizeof(detail), "%s%s", tr(Str::XiaozhiBindingPrefix), snapshot.binding_code);
     } else {
         strlcpy(detail, snapshot.detail, sizeof(detail));
     }
@@ -358,7 +368,7 @@ bool update_xiaozhi_page(const struct tm &local)
     bool changed = false;
     const char *display_status = snapshot.status;
     if (snapshot.state == kXiaozhiAiInactive) {
-        display_status = kPreparingStatus;
+        display_status = tr(Str::XiaozhiPreparing);
         int dots = 1 + static_cast<int>((lv_tick_get() / kPreparingDotsIntervalMs) % 3U);
         if (dots != s_last_preparing_dot_count) {
             draw_preparing_dots(dots);

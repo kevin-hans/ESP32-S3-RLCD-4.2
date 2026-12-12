@@ -1,5 +1,6 @@
 // 构建并刷新设置页中的 OTA 状态、进度和操作提示。
 #include "ui_settings_ota_panel.h"
+#include "i18n.h"
 
 #include "app_constexpr.h"
 #include "app_metadata.h"
@@ -28,25 +29,11 @@ constexpr size_t kSettingsOtaLineTextSize = 96;
 constexpr size_t kSettingsOtaHintTextSize = 48;
 constexpr const char *kSettingsOtaUpdatingWithSpeedFormat = "OTA %d%%  %d KB/s";
 constexpr const char *kSettingsOtaUpdatingFormat = "OTA %d%%";
-constexpr const char *kSettingsOtaCurrentVersionFormat = "当前版本 %s";
 constexpr const char *kSettingsOtaLinePlaceholder = "OTA --";
-constexpr const char *kSettingsOtaHintDownloading = "下载中，请等待";
-constexpr const char *kSettingsOtaHintInstall = "BOOT安装更新";
-constexpr const char *kSettingsOtaHintChecking = "正在检查，请等待";
-constexpr const char *kSettingsOtaHintRebooting = "即将重启";
-constexpr const char *kSettingsOtaHintRetry = "BOOT重新检查";
-constexpr const char *kSettingsOtaHintCheck = "BOOT开始检查";
 constexpr const char *kSettingsOtaHintTexts[] = {
     kSettingsOtaUpdatingWithSpeedFormat,
     kSettingsOtaUpdatingFormat,
-    kSettingsOtaCurrentVersionFormat,
     kSettingsOtaLinePlaceholder,
-    kSettingsOtaHintDownloading,
-    kSettingsOtaHintInstall,
-    kSettingsOtaHintChecking,
-    kSettingsOtaHintRebooting,
-    kSettingsOtaHintRetry,
-    kSettingsOtaHintCheck,
 };
 
 int settings_ota_progress_fill_width(int progress)
@@ -156,28 +143,28 @@ bool update_settings_ota_panel(bool visible, const OtaRuntimeSnapshot &ota)
                                             kSettingsOtaUpdatingFormat,
                                             progress);
             }
-            ui_text::copy(ota_hint, sizeof(ota_hint), kSettingsOtaHintDownloading);
+            ui_text::copy(ota_hint, sizeof(ota_hint), tr(Str::OtaHintDownloading));
         } else if (ota.state == kOtaAvailable) {
             ui_text::copy(ota_line, sizeof(ota_line), ota.status);
-            ui_text::copy(ota_hint, sizeof(ota_hint), kSettingsOtaHintInstall);
+            ui_text::copy(ota_hint, sizeof(ota_hint), tr(Str::OtaHintInstall));
         } else if (ota.state == kOtaChecking) {
             ui_text::copy(ota_line, sizeof(ota_line), ota.status);
-            ui_text::copy(ota_hint, sizeof(ota_hint), kSettingsOtaHintChecking);
+            ui_text::copy(ota_hint, sizeof(ota_hint), tr(Str::OtaHintChecking));
         } else if (ota.state == kOtaSucceeded) {
             progress_visible = true;
             progress = kSettingsOtaProgressMax;
             ui_text::copy(ota_line, sizeof(ota_line), ota.status);
-            ui_text::copy(ota_hint, sizeof(ota_hint), kSettingsOtaHintRebooting);
+            ui_text::copy(ota_hint, sizeof(ota_hint), tr(Str::OtaHintRebooting));
         } else if (ota.state == kOtaFailed || ota.state == kOtaNoUpdate) {
             ui_text::copy(ota_line, sizeof(ota_line), ota.status);
-            ui_text::copy(ota_hint, sizeof(ota_hint), kSettingsOtaHintRetry);
+            ui_text::copy(ota_hint, sizeof(ota_hint), tr(Str::OtaHintRetry));
         } else {
             ui_text::format_or_fallback(ota_line,
                                         sizeof(ota_line),
                                         kSettingsOtaLinePlaceholder,
-                                        kSettingsOtaCurrentVersionFormat,
+                                        tr(Str::OtaVersionFmt),
                                         APP_VERSION);
-            ui_text::copy(ota_hint, sizeof(ota_hint), kSettingsOtaHintCheck);
+            ui_text::copy(ota_hint, sizeof(ota_hint), tr(Str::OtaHintCheck));
         }
     }
     changed |= set_label_text_if_changed(s_settings_ota_status_label, ota_line);

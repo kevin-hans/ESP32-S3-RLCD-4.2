@@ -1,5 +1,9 @@
 // 构建小智对话、准备状态和番茄钟 SDL 静态预览主体。
 #include "sdl_preview_xiaozhi.h"
+#include "app_language.h"
+#include "i18n.h"
+
+LV_FONT_DECLARE(jp_pomodoro_title_24);
 
 #include <cstring>
 #include <vector>
@@ -90,12 +94,12 @@ void build_xiaozhi_preview_body(lv_obj_t *screen,
         if (index == 0 && pomodoro_visible) {
             lv_canvas_fill_bg(card, lv_color_black(), LV_OPA_COVER);
             sdl_preview_flip_cards::apply_preview_card_rounding(card);
-            const char *state_text = mode.pomodoro_completed ? "已完成" : "专注中";
-            const char *mode_text = mode.pomodoro_completed ? "" : "分 / 秒";
+            const char *state_text = mode.pomodoro_completed ? tr(Str::PomodoroCompleted) : tr(Str::PomodoroRunning);
+            const char *mode_text = mode.pomodoro_completed ? "" : tr(Str::PomodoroMinSecMode);
             lv_obj_t *title = sdl_preview_widgets::make_label_with_font(
-                card, 0, 8, sdl_preview_flip_cards::kFlipCardW, 30, "番茄钟", &zh_pomodoro_title_24);
+                card, 0, 8, sdl_preview_flip_cards::kFlipCardW, 30, tr(Str::PomodoroTitle), language_get() == Language::kJa ? &jp_pomodoro_title_24 : &zh_pomodoro_title_24);
             lv_obj_t *title_bold = sdl_preview_widgets::make_label_with_font(
-                card, 1, 8, sdl_preview_flip_cards::kFlipCardW, 30, "番茄钟", &zh_pomodoro_title_24);
+                card, 1, 8, sdl_preview_flip_cards::kFlipCardW, 30, tr(Str::PomodoroTitle), language_get() == Language::kJa ? &jp_pomodoro_title_24 : &zh_pomodoro_title_24);
             lv_obj_t *state = sdl_preview_widgets::make_label_with_font(
                 card, 0, 44, sdl_preview_flip_cards::kFlipCardW, 24, state_text, &zh_font_16);
             lv_obj_t *mode_label = sdl_preview_widgets::make_label_with_font(
@@ -148,8 +152,8 @@ void build_xiaozhi_preview_body(lv_obj_t *screen,
                                                                 248,
                                                                 28,
                                                                 mode.preparing
-                                                                    ? "小智准备中"
-                                                                    : "小智正在说话",
+                                                                    ? tr(Str::XiaozhiPreparing)
+                                                                    : tr(Str::XzSpeaking),
                                                                 &zh_font_16);
     if (mode.preparing) {
         lv_obj_t *preparing_dots = lv_canvas_create(screen);

@@ -92,6 +92,19 @@ void show_network_diag_aux_page(bool &network_diag_page_visible,
     settings_page_visible = false;
 }
 
+// 外部供电时，时钟首页也保持小智待唤醒；电池供电时只有小智页面才监听（省电）。
+// 没有 VBUS 检测：电压上升判定的“充电中”，加上电量显示 100%（插着 USB 充满、
+// 或没装电池由 USB 供电时电压都停在满电值，不会再出现上升）都视为外部供电。
+bool xiaozhi_voice_wanted(int page,
+                          const BatteryRuntimeSnapshot &battery,
+                          const UiRuntimeSurfaceSnapshot &surfaces)
+{
+    if (battery.low_battery_mode || surfaces.setup_portal_active || surfaces.auxiliary_page_requested()) {
+        return false;
+    }
+    return page == kWorkPageXiaozhiAI || (page == kWorkPageWeatherClock && (battery.charging || battery.percent >= 100));
+}
+
 void apply_xiaozhi_page_activation(bool requested_active,
                                    bool allow_active_retry,
                                    bool &previous_requested_active,
@@ -127,6 +140,8 @@ void ui_task(void *)
     int alert_index = -1;
     uint32_t alert_version = 0;
     bool last_battery_charging = false;
+    bool home_wake_origin = false;       // 小智页上出现过语音对话，结束后要回首页
+    TickType_t home_wake_idle_since = 0; // 对话结束的时刻，0 表示对话进行中
     int last_battery_blink_phase = -1;
     uint32_t last_settings_action_seq = settings_activity_action_sequence();
     VisibleSyncRetryState<TickType_t> weather_sync_retry;
@@ -173,11 +188,36 @@ void ui_task(void *)
             ensure_active_work_page_enabled();
         }
         int active_page = active_work_page_load();
+        // 语音会话结束后回首页：首页被唤醒词唤醒时先切到小智页显示对话；
+        // 不论怎么进入小智页，只要出现过对话，对话结束 8 秒后都回到首页。
+        {
+            const XiaozhiActivitySnapshot voice = xiaozhi_ai_activity_snapshot_load();
+            const bool in_conversation = voice.state == kXiaozhiAiListening || voice.state == kXiaozhiAiSpeaking;
+            const TickType_t home_now = xTaskGetTickCount();
+            if (active_page == kWorkPageWeatherClock && in_conversation && xiaozhi_ai_page_active() &&
+                xiaozhi_voice_wanted(active_page, battery, runtime_surfaces)) {
+                active_work_page_store(kWorkPageXiaozhiAI);
+                active_page = kWorkPageXiaozhiAI;
+                home_wake_origin = true;
+                home_wake_idle_since = 0;
+            } else if (active_page == kWorkPageXiaozhiAI && in_conversation) {
+                home_wake_origin = true;
+                home_wake_idle_since = 0;
+            } else if (home_wake_origin) {
+                if (active_page != kWorkPageXiaozhiAI) {
+                    home_wake_origin = false; // 用户已手动离开小智页
+                } else if (home_wake_idle_since == 0) {
+                    home_wake_idle_since = home_now ? home_now : 1;
+                } else if (home_now - home_wake_idle_since >= pdMS_TO_TICKS(8000)) {
+                    home_wake_origin = false;
+                    const int home_page = first_enabled_work_page();
+                    active_work_page_store(home_page);
+                    active_page = home_page;
+                }
+            }
+        }
         apply_xiaozhi_page_activation(
-            active_page == kWorkPageXiaozhiAI &&
-                !battery.low_battery_mode &&
-                !runtime_surfaces.setup_portal_active &&
-                !runtime_surfaces.auxiliary_page_requested(),
+            xiaozhi_voice_wanted(active_page, battery, runtime_surfaces),
             true,
             xiaozhi_activation_requested,
             xiaozhi_activation_request_valid);
@@ -530,10 +570,7 @@ void ui_task(void *)
                 show_active_work_page();
                 visible_work_page = active_page;
                 apply_xiaozhi_page_activation(
-                    visible_work_page == kWorkPageXiaozhiAI &&
-                        !battery.low_battery_mode &&
-                        !runtime_surfaces.setup_portal_active &&
-                        !runtime_surfaces.auxiliary_page_requested(),
+                    xiaozhi_voice_wanted(visible_work_page, battery, runtime_surfaces),
                     false,
                     xiaozhi_activation_requested,
                     xiaozhi_activation_request_valid);

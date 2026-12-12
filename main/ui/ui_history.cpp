@@ -1,5 +1,6 @@
 // 构建和刷新温湿历史页面及工作页顶部温湿度摘要。
 #include "ui_work_pages.h"
+#include "i18n.h"
 
 #include "app_constexpr.h"
 #include "app_metadata.h"
@@ -53,8 +54,6 @@ constexpr int kHistoryTempAxisLabelY = 84;
 constexpr int kHistoryHumiAxisLabelY = 186;
 constexpr int kHistoryAxisLabelRowGap = 30;
 constexpr const char *kHistoryTimePlaceholder = "--:--";
-constexpr const char *kHistoryTempTitle = "温度";
-constexpr const char *kHistoryHumiTitle = "湿度";
 
 struct HistoryRedrawWorkspace {
     HourlySensorHistoryBlob history;
@@ -276,11 +275,11 @@ static void build_history_chart_area(lv_obj_t *screen)
     set_obj_black(history_top_line, true);
     lv_obj_t *temp_title = make_history_title(screen,
                                               kHistoryTempTitleY,
-                                              kHistoryTempTitle,
+                                              tr(Str::HistoryTempTitle),
                                               HISTORY_TEMP_TITLE_CREATE_FAILED_LOG);
     lv_obj_t *humi_title = make_history_title(screen,
                                               kHistoryHumiTitleY,
-                                              kHistoryHumiTitle,
+                                              tr(Str::HistoryHumiTitle),
                                               HISTORY_HUMI_TITLE_CREATE_FAILED_LOG);
 
     if (!s_history_chart_canvas_buffer) {

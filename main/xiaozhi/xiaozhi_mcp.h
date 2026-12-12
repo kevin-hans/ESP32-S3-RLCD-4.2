@@ -81,3 +81,5 @@ void xiaozhi_mcp_register_countdown_cancel_handler(XiaozhiMcpTargetHandler handl
 void xiaozhi_mcp_register_countdown_handler(XiaozhiMcpCountdownHandler handler);
 void xiaozhi_mcp_register_pomodoro_handler(XiaozhiMcpPomodoroHandler handler);
 void xiaozhi_mcp_register_weather_city_handler(XiaozhiMcpWeatherCityHandler handler);
+// 发布看板工具（待办/倒数日/便签/喝水/设置）。它们的业务全在 dashboard_state，无需 handler。
+void xiaozhi_mcp_enable_dashboard_tools(bool enabled);

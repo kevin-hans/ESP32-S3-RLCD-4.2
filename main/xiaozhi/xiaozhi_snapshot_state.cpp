@@ -1,5 +1,6 @@
 // 实现小智状态快照的单一互斥访问边界。
 #include "xiaozhi_snapshot_state.h"
+#include "i18n.h"
 
 #include "scoped_semaphore_lock.h"
 #include "ui_task_notify.h"
@@ -169,7 +170,7 @@ void xiaozhi_snapshot_get(XiaozhiAiSnapshot *out)
     ScopedSemaphoreLock state_lock(s_snapshot_mutex, pdMS_TO_TICKS(50));
     if (!state_lock) {
         out->state = kXiaozhiAiInactive;
-        strlcpy(out->status, kXiaozhiDefaultStatus, sizeof(out->status));
+        strlcpy(out->status, tr(Str::XiaozhiPreparing), sizeof(out->status));
         return;
     }
     *out = s_snapshot;

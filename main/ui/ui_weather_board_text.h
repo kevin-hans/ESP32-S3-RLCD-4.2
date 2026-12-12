@@ -2,19 +2,13 @@
 #pragma once
 
 #include "weather_types.h"
+#include "i18n.h"
 
 #include <stddef.h>
 
 inline constexpr const char *kWeatherBoardDash = "--";
 inline constexpr const char *kWeatherBoardShortDatePlaceholder = "--/--";
-inline constexpr const char *kWeatherBoardTodayRangePlaceholder = "今日 --/--C";
-inline constexpr const char *kWeatherBoardAlertPlaceholder = "预警 --";
 inline constexpr const char *kWeatherBoardAirPlaceholder = "AQI --";
-inline constexpr const char *kWeatherBoardHumidityPlaceholder = "湿度 --%";
-inline constexpr const char *kWeatherBoardWindPlaceholder = "-- --级";
-inline constexpr const char *kWeatherBoardSunrisePlaceholder = "日出 --:--";
-inline constexpr const char *kWeatherBoardSunsetPlaceholder = "日落 --:--";
-inline constexpr const char *kWeatherBoardAdvicePlaceholder = "等待更多天气数据";
 
 const char *text_or_dash(const char *text);
 void format_today_range(const WeatherForecastDay &day, char *out, size_t out_len);

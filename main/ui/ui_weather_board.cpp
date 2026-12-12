@@ -1,5 +1,6 @@
 // 绘制第五页天气看板，复用 QWeather 缓存并避免秒级刷新。
 #include "ui_work_pages.h"
+#include "i18n.h"
 
 #include "app_constexpr.h"
 #include "app_display_config.h"
@@ -79,8 +80,6 @@ struct ForecastCardUi {
 
 EXT_RAM_BSS_ATTR ForecastCardUi s_cards[kWeatherForecastDays];
 constexpr const char *kWeatherBoardUnknownIcon = "999";
-constexpr const char *kWeatherBoardWaitingData = "等待数据";
-constexpr const char *kWeatherBoardSyncing = "同步中";
 constexpr const char *kWeatherBoardCurrentUnitText = "C";
 constexpr int kForecastCardX[kWeatherForecastDays] = {138, 180, 222, 264, 306, 348};
 
@@ -367,7 +366,7 @@ void build_current_weather_panel(lv_obj_t *screen)
                                     kWeatherBoardCurrentCityY,
                                     kWeatherBoardCurrentCityW,
                                     kWeatherBoardCurrentCityH,
-                                    kWeatherBoardWaitingData);
+                                    tr(Str::BoardWaitingData));
     set_weather_label_align(objects.city_label, LV_TEXT_ALIGN_LEFT);
 
     objects.current_temp_label = make_label_with_font(screen,
@@ -406,7 +405,7 @@ void build_current_weather_panel(lv_obj_t *screen)
                                            kWeatherBoardTodayRangeY,
                                            kWeatherBoardTodayRangeW,
                                            kWeatherBoardTodayRangeH,
-                                           kWeatherBoardTodayRangePlaceholder);
+                                           tr(Str::BoardTodayRangePh));
 }
 
 void build_weather_detail_panel(lv_obj_t *screen)
@@ -432,43 +431,43 @@ void build_weather_detail_panel(lv_obj_t *screen)
                                         kWeatherBoardDetailTopY,
                                         kWeatherBoardHumidityLabelW,
                                         kWeatherBoardDetailLabelH,
-                                        kWeatherBoardHumidityPlaceholder);
+                                        tr(Str::BoardHumidityPh));
     objects.wind_label = make_label(screen,
                                     kWeatherBoardRightColumnX,
                                     kWeatherBoardDetailTopY,
                                     kWeatherBoardWindLabelW,
                                     kWeatherBoardDetailLabelH,
-                                    kWeatherBoardWindPlaceholder);
+                                    tr(Str::BoardWindPh));
     objects.sunrise_label = make_label(screen,
                                        kWeatherBoardLeftColumnX,
                                        kWeatherBoardDetailBottomY,
                                        kWeatherBoardSunriseLabelW,
                                        kWeatherBoardSunLabelH,
-                                       kWeatherBoardSunrisePlaceholder);
+                                       tr(Str::BoardSunrisePh));
     objects.sunset_label = make_label(screen,
                                       kWeatherBoardMiddleColumnX,
                                       kWeatherBoardDetailBottomY,
                                       kWeatherBoardSunsetLabelW,
                                       kWeatherBoardSunLabelH,
-                                      kWeatherBoardSunsetPlaceholder);
+                                      tr(Str::BoardSunsetPh));
     objects.sun_countdown_label = make_label(screen,
                                              kWeatherBoardRightColumnX,
                                              kWeatherBoardDetailBottomY,
                                              kWeatherBoardSunCountdownLabelW,
                                              kWeatherBoardSunLabelH,
-                                             kWeatherBoardSunCountdownPlaceholder);
+                                             tr(Str::BoardSunCountdownPh));
     objects.alert_label = make_label(screen,
                                      kWeatherBoardAlertX,
                                      kWeatherBoardAlertY,
                                      kWeatherBoardAlertW,
                                      kWeatherBoardAlertH,
-                                     kWeatherBoardAlertPlaceholder);
+                                     tr(Str::BoardAlertPh));
     objects.advice_label = make_label(screen,
                                       kWeatherBoardAdviceX,
                                       kWeatherBoardAdviceY,
                                       kWeatherBoardAdviceW,
                                       kWeatherBoardAdviceH,
-                                      kWeatherBoardAdvicePlaceholder);
+                                      tr(Str::BoardAdvicePh));
     set_weather_label_long_mode(objects.advice_label, LV_LABEL_LONG_WRAP);
     set_weather_label_align(objects.advice_label, LV_TEXT_ALIGN_LEFT);
 }
@@ -493,7 +492,7 @@ bool update_current_weather_panel(const WeatherData &weather,
         if (forecast.ready && forecast.count > 0 && forecast.days[0].valid) {
             format_today_range(forecast.days[0], today_range, sizeof(today_range));
         } else {
-            strlcpy(today_range, kWeatherBoardTodayRangePlaceholder, sizeof(today_range));
+            strlcpy(today_range, tr(Str::BoardTodayRangePh), sizeof(today_range));
         }
         changed |= set_label_text_if_changed(objects.today_range_label, today_range);
         return changed;
@@ -506,9 +505,9 @@ bool update_current_weather_panel(const WeatherData &weather,
         objects.current_icon_label,
         weather_icon_text(kWeatherBoardUnknownIcon));
     changed |= set_label_text_if_changed(objects.current_text_label,
-                                         (bits & kWifiConnectedBit) ? kWeatherBoardSyncing : kWeatherBoardWaitingData);
+                                         (bits & kWifiConnectedBit) ? tr(Str::BoardSyncing) : tr(Str::BoardWaitingData));
     changed |= set_label_text_if_changed(objects.today_range_label,
-                                         kWeatherBoardTodayRangePlaceholder);
+                                         tr(Str::BoardTodayRangePh));
     return changed;
 }
 

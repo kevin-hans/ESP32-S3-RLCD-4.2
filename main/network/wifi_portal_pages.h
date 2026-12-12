@@ -7,7 +7,8 @@
 
 #include <stddef.h>
 
-void html_append(char *html, size_t html_len, const char *fmt, ...);
+// 带 printf 格式检查：参数个数或类型写错时编译器会给出警告。
+void html_append(char *html, size_t html_len, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 void html_escape(const char *src, char *dst, size_t dst_len);
 void append_wifi_scan_list(char *html, size_t html_len);
 esp_err_t root_get_handler(httpd_req_t *req);

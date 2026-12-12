@@ -15,6 +15,9 @@
 #define ZH_FONT_16 1
 #endif
 
+/* 手工添加：后备字体，字体文件见 jp_kana_16.c。 */
+LV_FONT_DECLARE(jp_kana_16);
+
 #if ZH_FONT_16
 
 /*-----------------
@@ -148268,7 +148271,7 @@ lv_font_t zh_font_16 = {
 #endif
     .dsc = &font_dsc,          /*The custom font data. Will be accessed by `get_glyph_bitmap/dsc` */
 #if LV_VERSION_CHECK(8, 2, 0) || LVGL_VERSION_MAJOR >= 9
-    .fallback = &lv_font_montserrat_14,
+    .fallback = &jp_kana_16, /* 手工修改：先退到日语假名字体，再退到 montserrat_14 */
 #endif
     .user_data = NULL,
 };

@@ -2,6 +2,7 @@
 #include "ui_object_refs.h"
 
 #include "ui_aux_pages.h"
+#include "ui_dashboard.h"
 #include "ui_battery.h"
 #include "ui_boot_settings.h"
 #include "ui_clock.h"
@@ -9,6 +10,7 @@
 #include "ui_flip_clock.h"
 #include "ui_page_state.h"
 #include "ui_progress.h"
+#include "ui_work_pages.h"
 #include "ui_setup_status.h"
 #include "ui_settings_ota_panel.h"
 #include "ui_xiaozhi.h"
@@ -27,6 +29,7 @@ void clear_weather_clock_refs()
     clear_clock_weather_panel_object_refs();
     clear_clock_surface_object_refs();
     clear_lower_panel_object_refs();
+    dashboard_clear_refs();
     clear_setup_status_object_refs();
 }
 
@@ -48,6 +51,7 @@ void clear_clock_object_refs()
     clear_work_status_refs();
     clear_gallery_object_refs();
     clear_calendar_object_refs();
+    clear_info_page_object_refs();
     clear_weather_clock_refs();
     clear_flip_clock_object_refs();
     clear_xiaozhi_page_object_refs();

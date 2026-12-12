@@ -1,5 +1,6 @@
 // 编排可见工作页的按需联网补拉并刷新天气时钟网络状态。
 #include "ui_visible_data_sync.h"
+#include "i18n.h"
 
 #include "app_constexpr.h"
 #include "app_event_group.h"
@@ -146,6 +147,7 @@ ActiveWorkPageState active_work_page_state_for_mode(int active_page,
     state.history = normal_mode && active_page == kWorkPageHistory;
     state.gallery = normal_mode && active_page == kWorkPageGallery;
     state.calendar = normal_mode && active_page == kWorkPageCalendar;
+    state.info = normal_mode && active_page == kWorkPageInfo;
     state.weather_board = normal_mode && active_page == kWorkPageWeatherBoard;
     state.flip_clock = normal_mode && active_page == kWorkPageFlipClock;
     state.xiaozhi = normal_mode && active_page == kWorkPageXiaozhiAI;
@@ -191,8 +193,7 @@ void update_visible_weather_sync(const ActiveWorkPageState &state,
     if (cache_fresh && retry.idle()) {
         return;
     }
-    if (!network_weather_api_key_configured() ||
-        offline_mode_enabled_load()) {
+    if (offline_mode_enabled_load()) {
         cancel_visible_sync_request(retry, kVisibleWeatherSyncBit, false);
         return;
     }
@@ -290,10 +291,10 @@ bool update_weather_clock_network_status(EventBits_t bits)
     }
 
     const bool offline_mode = offline_mode_enabled_load();
-    if (network_weather_api_key_configured() && !offline_mode) {
+    if (network_wifi_credentials_configured() && !offline_mode) {
         const char *weather_info_text =
-            (bits & kWifiConnectedBit) ? kClockWeatherInfoSyncingText
-                                       : kClockWeatherInfoWaitingText;
+            (bits & kWifiConnectedBit) ? tr(Str::ClockInfoSyncing)
+                                       : tr(Str::ClockInfoWaiting);
         return update_clock_weather_panel_text(kClockWeatherCityPlaceholder,
                                                weather_info_text,
                                                kClockWeatherTempPlaceholder,
@@ -303,8 +304,8 @@ bool update_weather_clock_network_status(EventBits_t bits)
 
     return update_clock_weather_panel_text(
         kClockWeatherCityPlaceholder,
-        offline_mode ? kClockWeatherInfoWaitingText
-                     : kClockWeatherInfoMissingApiKeyText,
+        offline_mode ? tr(Str::ClockInfoWaiting)
+                     : tr(Str::ClockInfoNoWifi),
         kClockWeatherTempPlaceholder,
         kClockWeatherHumidityPlaceholder,
         kClockWeatherUnknownIconCode);

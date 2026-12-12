@@ -1,5 +1,6 @@
 // 执行设置页里的网络诊断流程，逐项显示联网链路状态。
 #include "network_diagnostics.h"
+#include "i18n.h"
 
 #include "daily_saying_service.h"
 #include "ip_geolocation_client.h"
@@ -38,21 +39,8 @@ constexpr int kNetworkDiagNtpMaxRetries = 5;
 constexpr const char *kNetworkDiagPublicIpUrl = "https://uapis.cn/api/v1/network/myip";
 constexpr const char *kNetworkDiagQweatherDnsHost = "dev.qweather.com";
 constexpr const char *kNetworkDiagGithubDnsHost = "raw.githubusercontent.com";
-constexpr const char *kNetworkDiagStatusWaiting = "等待";
-constexpr const char *kNetworkDiagStatusChecking = "检测中";
-constexpr const char *kNetworkDiagStatusFailed = "超时/失败";
 constexpr const char *kNetworkDiagStatusOk = "OK";
 constexpr const char *kNetworkDiagPlaceholder = "--";
-constexpr const char *kNetworkDiagLocalIpFormat = "本地IP: %s";
-constexpr const char *kNetworkDiagPublicIpFormat = "公网IP: %s";
-constexpr const char *kNetworkDiagIpLocationFormat = "IP定位: %s";
-constexpr const char *kNetworkDiagIpLocationCityFormat = "IP定位: %s %s";
-constexpr const char *kNetworkDiagDnsFormat = "DNS: %s";
-constexpr const char *kNetworkDiagWeatherFormat = "天气: %s";
-constexpr const char *kNetworkDiagNtpFormat = "NTP: %s";
-constexpr const char *kNetworkDiagSayingFormat = "一言: %s";
-constexpr const char *kNetworkDiagInternetFormat = "公网: %s";
-constexpr const char *kNetworkDiagOtaFormat = "OTA源: %s";
 constexpr size_t kNetworkDiagIpv4TextMinSize = sizeof("255.255.255.255");
 #define NETWORK_DIAG_RESPONSE_ALLOC_FAILED_FORMAT "network diag response alloc failed len=%u"
 #define NETWORK_DIAG_DNS_INVALID_HOST_LOG "network diag dns invalid host"
@@ -67,21 +55,8 @@ constexpr const char *const kNetworkDiagTexts[] = {
     kNetworkDiagPublicIpUrl,
     kNetworkDiagQweatherDnsHost,
     kNetworkDiagGithubDnsHost,
-    kNetworkDiagStatusWaiting,
-    kNetworkDiagStatusChecking,
-    kNetworkDiagStatusFailed,
     kNetworkDiagStatusOk,
     kNetworkDiagPlaceholder,
-    kNetworkDiagLocalIpFormat,
-    kNetworkDiagPublicIpFormat,
-    kNetworkDiagIpLocationFormat,
-    kNetworkDiagIpLocationCityFormat,
-    kNetworkDiagDnsFormat,
-    kNetworkDiagWeatherFormat,
-    kNetworkDiagNtpFormat,
-    kNetworkDiagSayingFormat,
-    kNetworkDiagInternetFormat,
-    kNetworkDiagOtaFormat,
     NETWORK_DIAG_RESPONSE_ALLOC_FAILED_FORMAT,
     NETWORK_DIAG_DNS_INVALID_HOST_LOG,
     NETWORK_DIAG_DNS_LOOKUP_FAILED_FORMAT,
@@ -155,19 +130,19 @@ static_assert(kNetworkDiagLocalIpLine < kNetworkDiagPublicIpLine &&
 
 struct NetworkDiagLineFormat {
     int index;
-    const char *format;
+    Str format;
 };
 
 constexpr NetworkDiagLineFormat kNetworkDiagInitialLines[] = {
-    {kNetworkDiagLocalIpLine, kNetworkDiagLocalIpFormat},
-    {kNetworkDiagPublicIpLine, kNetworkDiagPublicIpFormat},
-    {kNetworkDiagIpLocationLine, kNetworkDiagIpLocationFormat},
-    {kNetworkDiagDnsLine, kNetworkDiagDnsFormat},
-    {kNetworkDiagWeatherLine, kNetworkDiagWeatherFormat},
-    {kNetworkDiagNtpLine, kNetworkDiagNtpFormat},
-    {kNetworkDiagSayingLine, kNetworkDiagSayingFormat},
-    {kNetworkDiagInternetLine, kNetworkDiagInternetFormat},
-    {kNetworkDiagOtaLine, kNetworkDiagOtaFormat},
+    {kNetworkDiagLocalIpLine, Str::NetDiagLocalIpFmt},
+    {kNetworkDiagPublicIpLine, Str::NetDiagPublicIpFmt},
+    {kNetworkDiagIpLocationLine, Str::NetDiagIpLocFmt},
+    {kNetworkDiagDnsLine, Str::NetDiagDnsFmt},
+    {kNetworkDiagWeatherLine, Str::NetDiagWeatherFmt},
+    {kNetworkDiagNtpLine, Str::NetDiagNtpFmt},
+    {kNetworkDiagSayingLine, Str::NetDiagSayingFmt},
+    {kNetworkDiagInternetLine, Str::NetDiagInternetFmt},
+    {kNetworkDiagOtaLine, Str::NetDiagOtaFmt},
 };
 
 static_assert(array_count(kNetworkDiagInitialLines) == kNetworkDiagLineCount,
@@ -179,7 +154,7 @@ static_assert(kNetworkDiagInitialLines[array_count(kNetworkDiagInitialLines) - 1
 
 const char *diag_result_text(bool ok)
 {
-    return ok ? kNetworkDiagStatusOk : kNetworkDiagStatusFailed;
+    return ok ? kNetworkDiagStatusOk : tr(Str::NetDiagStFailed);
 }
 
 bool dns_lookup_ok(const char *host)
@@ -255,7 +230,7 @@ void network_diag_begin()
 {
     network_diag_state_store(kNetworkDiagRunning);
     for (const auto &line : kNetworkDiagInitialLines) {
-        network_diag_set_line(line.index, line.format, kNetworkDiagStatusWaiting);
+        network_diag_set_line(line.index, tr(line.format), tr(Str::NetDiagStWaiting));
     }
 }
 
@@ -300,7 +275,7 @@ void network_diag_set_result_line(int index, const char *fmt, bool ok)
 
 void network_diag_set_checking_line(int index, const char *fmt)
 {
-    network_diag_set_line(index, fmt, kNetworkDiagStatusChecking);
+    network_diag_set_line(index, fmt, tr(Str::NetDiagStChecking));
 }
 
 void network_diag_record_result_line(int index, const char *fmt, bool ok)
@@ -322,47 +297,47 @@ void run_network_diagnostic_checks()
     char local_ip[kWifiStationIpTextLen] = {};
     bool local_ip_ok = wifi_station_ip_snapshot(local_ip, sizeof(local_ip));
     network_diag_record_text_line(kNetworkDiagLocalIpLine,
-                                  kNetworkDiagLocalIpFormat,
+                                  tr(Str::NetDiagLocalIpFmt),
                                   local_ip_ok,
                                   local_ip,
                                   kNetworkDiagPlaceholder);
 
-    network_diag_set_checking_line(kNetworkDiagPublicIpLine, kNetworkDiagPublicIpFormat);
+    network_diag_set_checking_line(kNetworkDiagPublicIpLine, tr(Str::NetDiagPublicIpFmt));
     bool public_ip_ok = lookup_public_ip(public_ip, sizeof(public_ip));
     network_diag_record_text_line(kNetworkDiagPublicIpLine,
-                                  kNetworkDiagPublicIpFormat,
+                                  tr(Str::NetDiagPublicIpFmt),
                                   public_ip_ok,
                                   public_ip,
-                                  kNetworkDiagStatusFailed);
+                                  tr(Str::NetDiagStFailed));
 
-    network_diag_set_checking_line(kNetworkDiagDnsLine, kNetworkDiagDnsFormat);
+    network_diag_set_checking_line(kNetworkDiagDnsLine, tr(Str::NetDiagDnsFmt));
     bool dns_ok = dns_lookup_ok(kNetworkDiagQweatherDnsHost) && dns_lookup_ok(kNetworkDiagGithubDnsHost);
-    network_diag_set_checking_line(kNetworkDiagIpLocationLine, kNetworkDiagIpLocationFormat);
+    network_diag_set_checking_line(kNetworkDiagIpLocationLine, tr(Str::NetDiagIpLocFmt));
     bool ip_ok = ip_geolocation_lookup(location, sizeof(location), city, sizeof(city));
-    network_diag_set_line(kNetworkDiagIpLocationLine, kNetworkDiagIpLocationCityFormat,
+    network_diag_set_line(kNetworkDiagIpLocationLine, tr(Str::NetDiagIpLocCityFmt),
                           diag_result_text(ip_ok),
                           city[0] ? city : kNetworkDiagPlaceholder);
 
-    network_diag_record_result_line(kNetworkDiagDnsLine, kNetworkDiagDnsFormat, dns_ok);
+    network_diag_record_result_line(kNetworkDiagDnsLine, tr(Str::NetDiagDnsFmt), dns_ok);
 
     bool weather_ok = false;
-    if (network_weather_api_key_configured() && !battery_low_mode_load()) {
-        network_diag_set_checking_line(kNetworkDiagWeatherLine, kNetworkDiagWeatherFormat);
+    if (!battery_low_mode_load()) {
+        network_diag_set_checking_line(kNetworkDiagWeatherLine, tr(Str::NetDiagWeatherFmt));
         weather_ok = perform_weather_update() == WeatherUpdateResult::kSuccess;
     }
-    network_diag_set_checking_line(kNetworkDiagNtpLine, kNetworkDiagNtpFormat);
+    network_diag_set_checking_line(kNetworkDiagNtpLine, tr(Str::NetDiagNtpFmt));
     bool ntp_ok = perform_ntp_sync(kNetworkDiagNtpMaxRetries);
-    network_diag_record_result_line(kNetworkDiagWeatherLine, kNetworkDiagWeatherFormat, weather_ok);
-    network_diag_record_result_line(kNetworkDiagNtpLine, kNetworkDiagNtpFormat, ntp_ok);
+    network_diag_record_result_line(kNetworkDiagWeatherLine, tr(Str::NetDiagWeatherFmt), weather_ok);
+    network_diag_record_result_line(kNetworkDiagNtpLine, tr(Str::NetDiagNtpFmt), ntp_ok);
 
-    network_diag_set_checking_line(kNetworkDiagSayingLine, kNetworkDiagSayingFormat);
+    network_diag_set_checking_line(kNetworkDiagSayingLine, tr(Str::NetDiagSayingFmt));
     bool saying_ok = !battery_low_mode_load() && perform_daily_saying_update();
-    network_diag_set_checking_line(kNetworkDiagInternetLine, kNetworkDiagInternetFormat);
+    network_diag_set_checking_line(kNetworkDiagInternetLine, tr(Str::NetDiagInternetFmt));
     bool internet_ok = public_ip_ok || http_probe_ok(kNetworkDiagPublicIpUrl, kNetworkDiagWideProbeBufferSize);
-    network_diag_record_result_line(kNetworkDiagSayingLine, kNetworkDiagSayingFormat, saying_ok);
-    network_diag_record_result_line(kNetworkDiagInternetLine, kNetworkDiagInternetFormat, internet_ok);
+    network_diag_record_result_line(kNetworkDiagSayingLine, tr(Str::NetDiagSayingFmt), saying_ok);
+    network_diag_record_result_line(kNetworkDiagInternetLine, tr(Str::NetDiagInternetFmt), internet_ok);
 
-    network_diag_set_checking_line(kNetworkDiagOtaLine, kNetworkDiagOtaFormat);
+    network_diag_set_checking_line(kNetworkDiagOtaLine, tr(Str::NetDiagOtaFmt));
     bool ota_ok = http_probe_ok(kOtaManifestUrl, kNetworkDiagWideProbeBufferSize);
-    network_diag_record_result_line(kNetworkDiagOtaLine, kNetworkDiagOtaFormat, ota_ok);
+    network_diag_record_result_line(kNetworkDiagOtaLine, tr(Str::NetDiagOtaFmt), ota_ok);
 }

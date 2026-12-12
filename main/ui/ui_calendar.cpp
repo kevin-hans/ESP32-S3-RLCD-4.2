@@ -1,5 +1,6 @@
 // 构建和刷新当月日历页面及其农历节日显示。
 #include "ui_work_pages.h"
+#include "i18n.h"
 
 #include "app_constexpr.h"
 #include "app_metadata.h"
@@ -51,7 +52,10 @@ static constexpr int kCalendarDayTextH = 14;
 static constexpr int kCalendarSubTextY = 20;
 static constexpr int kCalendarSubTextH = 12;
 static constexpr int kCalendarDayTextSize = 4; // "31" plus terminator, with one byte spare.
-static constexpr const char *kCalendarWeekdays[kCalendarWeekdayCount] = {"日", "一", "二", "三", "四", "五", "六"};
+static constexpr Str kCalendarWeekdays[kCalendarWeekdayCount] = {
+    Str::WeekdayShort0, Str::WeekdayShort1, Str::WeekdayShort2, Str::WeekdayShort3,
+    Str::WeekdayShort4, Str::WeekdayShort5, Str::WeekdayShort6,
+};
 static lv_obj_t *s_calendar_canvas;
 static lv_color_t *s_calendar_canvas_buffer;
 static int s_last_calendar_drawn_month = -1;
@@ -180,7 +184,7 @@ static void draw_calendar_weekday_header()
         int x = kCalendarGridX + col * kCalendarCellW;
         if (col == kCalendarSundayColumn || col == kCalendarSaturdayColumn) {
             draw_calendar_text(s_calendar_canvas,
-                               kCalendarWeekdays[col],
+                               tr(kCalendarWeekdays[col]),
                                x,
                                kCalendarHeaderY,
                                kCalendarCellW,
@@ -190,7 +194,7 @@ static void draw_calendar_weekday_header()
                                LV_TEXT_ALIGN_CENTER);
         } else {
             draw_calendar_text(s_calendar_canvas,
-                               kCalendarWeekdays[col],
+                               tr(kCalendarWeekdays[col]),
                                x,
                                kCalendarHeaderY,
                                kCalendarCellW,
@@ -248,7 +252,7 @@ static void draw_calendar_day_cell(const struct tm &local,
     CalendarDayInfo info;
     calendar_day_info(day_tm, &info);
     draw_calendar_text(s_calendar_canvas,
-                       info.subtext,
+                       info.subtext_is_old_calendar ? "" : info.subtext,
                        x + kCalendarDayTextXInset,
                        y + kCalendarSubTextY,
                        kCalendarCellW - kCalendarDayTextWInset,

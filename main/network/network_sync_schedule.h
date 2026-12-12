@@ -85,7 +85,8 @@ int network_boot_budget_remaining_ms(int64_t deadline_us, int64_t now_us);
 uint32_t network_idle_wait_ms(time_t now,
                               time_t next_boot_due_at,
                               time_t next_ntp_retry_at,
-                              time_t next_daily_ntp_at);
+                              time_t next_daily_ntp_at,
+                              time_t next_feed_at = 0);
 bool network_boot_https_memory_sufficient(size_t internal_free,
                                           size_t internal_largest,
                                           size_t dma_largest);

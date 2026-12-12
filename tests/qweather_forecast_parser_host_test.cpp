@@ -1,4 +1,5 @@
 // 验证 QWeather 每日预报字段、裁剪和本地建议规则。
+#include "app_language.h"
 #include "qweather_forecast_parser.h"
 
 #include "cJSON.h"
@@ -39,6 +40,16 @@ int main()
     expect_advice(weather_day("晴", "18", "8"), "气温偏低，注意保暖。");
     expect_advice(weather_day("晴", "25", "15"), "早晚温差大，建议备外套。");
     expect_advice(weather_day("晴", "24", "18"), "天气平稳，适合轻装出行。");
+
+    // 日语：同样的天气得到日语建议；"雨""雪"关键字在日语天气文字里同样适用。
+    language_set(Language::kJa);
+    expect_advice(weather_day("小雨", "20", "12"), "雨や雪の予報です。傘をお持ちください。");
+    expect_advice(weather_day("雪", "0", "-5"), "雨や雪の予報です。傘をお持ちください。");
+    expect_advice(weather_day("晴れ", "30", "20"), "暑くなります。日差しと水分補給にご注意を。");
+    expect_advice(weather_day("晴れ", "18", "8"), "気温が低めです。暖かくしてお出かけを。");
+    expect_advice(weather_day("晴れ", "25", "15"), "朝晩の寒暖差が大きいので上着をどうぞ。");
+    expect_advice(weather_day("晴れ", "24", "18"), "穏やかな天気です。身軽にお出かけください。");
+    language_set(Language::kZh);
 
     const char *json =
         "[{\"fxDate\":\"2026-07-13\",\"textDay\":\"小雨\",\"iconDay\":\"305\","

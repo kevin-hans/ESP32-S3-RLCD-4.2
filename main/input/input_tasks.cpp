@@ -1,10 +1,12 @@
 // 处理 BOOT 和 KEY 按键输入、页面切换和设置页操作请求。
 #include "input_tasks.h"
+#include "i18n.h"
 
 #include "active_work_page_state.h"
 #include "alarm_services.h"
 #include "app_metadata.h"
 #include "battery_runtime_state.h"
+#include "dashboard_state.h"
 #include "input_button_config.h"
 #include "input_button_wait_policy.h"
 #include "network_diagnostics_state.h"
@@ -16,6 +18,7 @@
 #include "ui_settings_feedback.h"
 #include "ui_settings_navigation.h"
 #include "ui_task_notify.h"
+#include "ui_work_pages.h"
 #include "ui_work_page_catalog.h"
 #include "wifi_portal_state.h"
 
@@ -40,7 +43,6 @@ constexpr uint64_t kKeyButtonPinMask = 1ULL << kKeyButtonGpio;
 constexpr uint64_t kButtonInputPinMask = kBootButtonPinMask | kKeyButtonPinMask;
 constexpr TickType_t kButtonDebounceTicks = pdMS_TO_TICKS(kButtonDebounceMs);
 constexpr TickType_t kButtonLongPressTicks = pdMS_TO_TICKS(kButtonLongPressMs);
-constexpr const char *kSettingsBusyFeedbackText = "请等待操作完成";
 TaskNotificationTarget s_button_task_target;
 
 struct ButtonInteractiveSurfaceSnapshot {
@@ -113,7 +115,7 @@ void handle_settings_key_long_or_busy()
         handle_settings_key_long();
         return;
     }
-    set_settings_feedback(kSettingsBusyFeedbackText, kButtonBusyFeedbackMs);
+    set_settings_feedback(tr(Str::FbBusy), kButtonBusyFeedbackMs);
 }
 
 void IRAM_ATTR notify_button_edge(void *)
@@ -225,7 +227,10 @@ void button_task(void *)
             if (boot_pressed_since == 0) {
                 boot_pressed_since = now;
                 boot_press_stopped_alert = alarm_stop_ringing_from_button() ||
-                                           pomodoro_stop_alert_from_button();
+                                           pomodoro_stop_alert_from_button() ||
+                                           // 喝水提醒后的 60 秒内，在时钟页按 BOOT 记一杯，不翻页。
+                                           (!settings_page_requested() && !info_page_requested() &&
+                                            dashboard_water_press_consume());
                 if (settings_page_requested()) {
                     settings_activity_record(now);
                 }
@@ -248,10 +253,30 @@ void button_task(void *)
                        !battery_low_mode_load()) {
                 TickType_t held = now - boot_pressed_since;
                 if (button_press_is_short(held)) {
-                    int next_page = next_enabled_work_page(active_work_page_load());
-                    active_work_page_store(next_page);
-                    ESP_LOGI(TAG, BUTTON_SWITCH_WORK_PAGE_LOG_FORMAT, next_page + 1);
-                    notify_ui_task();
+                    // 信息页有 4 屏：先把屏翻完，翻完最后一屏再去下一页。
+                    if (active_work_page_load() == kWorkPageInfo && info_page_advance_screen()) {
+                        ESP_LOGI(TAG, "info page screen -> %d", info_page_screen() + 1);
+                        notify_ui_task();
+                    } else {
+                        int next_page = next_enabled_work_page(active_work_page_load());
+                        if (next_page == kWorkPageInfo) {
+                            info_page_reset_screen();
+                        }
+                        active_work_page_store(next_page);
+                        ESP_LOGI(TAG, BUTTON_SWITCH_WORK_PAGE_LOG_FORMAT, next_page + 1);
+                        notify_ui_task();
+                    }
+                } else if (button_press_is_long(held)) {
+                    // 长按 BOOT：从任何工作页直接回到首页（第一个已启用页面）。
+                    const int home = first_enabled_work_page();
+                    if (active_work_page_load() != home) {
+                        if (home == kWorkPageInfo) {
+                            info_page_reset_screen();
+                        }
+                        active_work_page_store(home);
+                        ESP_LOGI(TAG, "BOOT long press: back to home page %d", home + 1);
+                        notify_ui_task();
+                    }
                 }
             }
             boot_pressed_since = 0;
@@ -315,7 +340,7 @@ void button_task(void *)
                     if (!is_settings_sync_busy() && !ota_flow_active()) {
                         handle_settings_key_short();
                     } else {
-                        set_settings_feedback(kSettingsBusyFeedbackText, kButtonBusyFeedbackMs);
+                        set_settings_feedback(tr(Str::FbBusy), kButtonBusyFeedbackMs);
                         notify_ui_task();
                     }
                 }

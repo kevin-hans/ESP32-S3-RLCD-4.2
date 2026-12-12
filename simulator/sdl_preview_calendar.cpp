@@ -1,5 +1,7 @@
 // 实现 SDL 日历页面主体，集中维护月份布局和预览农历文本。
 #include "sdl_preview_calendar.h"
+#include "calendar_lunar.h"
+#include "i18n.h"
 
 #include <stdio.h>
 
@@ -126,15 +128,7 @@ void build_calendar_preview_body(lv_obj_t *screen, const struct tm *local)
                          LV_IMG_CF_TRUE_COLOR);
     lv_canvas_fill_bg(calendar, lv_color_white(), LV_OPA_COVER);
 
-    static constexpr const char *kWeekdays[] = {"日", "一", "二", "三", "四", "五", "六"};
-    static constexpr const char *kLunarPreview[] = {
-        "初一", "初二", "初三", "清明", "初五", "初六", "初七", "初八",
-        "初九", "初十", "十一", "十二", "十三", "十四", "十五", "十六",
-        "十七", "十八", "十九", "二十", "廿一", "廿二", "廿三", "廿四",
-        "廿五", "廿六", "廿七", "廿八", "廿九", "三十", "初一",
-    };
-    static_assert(array_count(kWeekdays) == kCalendarColumnCount,
-                  "calendar preview weekday labels must cover seven columns");
+    
     constexpr int kCellW = 52;
     constexpr int kCellH = 41;
     constexpr int kHeaderH = 24;
@@ -144,7 +138,7 @@ void build_calendar_preview_body(lv_obj_t *screen, const struct tm *local)
     for (int col = 0; col < kCalendarColumnCount; ++col) {
         int x = col * kCellW;
         lv_color_t color = (col == 0 || col == 6) ? lv_color_white() : lv_color_black();
-        draw_preview_calendar_text(calendar, kWeekdays[col], x, 2, kCellW, &zh_font_16, color);
+        draw_preview_calendar_text(calendar, tr(static_cast<Str>(static_cast<int>(Str::WeekdayShort0) + col)), x, 2, kCellW, &zh_font_16, color);
     }
 
     int first = preview_first_weekday(local->tm_year + kPreviewTmYearOffset,
@@ -177,8 +171,14 @@ void build_calendar_preview_body(lv_obj_t *screen, const struct tm *local)
                                    kCellW,
                                    &lv_font_montserrat_16,
                                    text_color);
+        struct tm day_tm = *local;
+        day_tm.tm_mday = day;
+        day_tm.tm_hour = 12;
+        mktime(&day_tm);
+        CalendarDayInfo day_info;
+        calendar_day_info(day_tm, &day_info);
         draw_preview_calendar_text(calendar,
-                                   kLunarPreview[(day - 1) % array_count(kLunarPreview)],
+                                   day_info.subtext_is_old_calendar ? "" : day_info.subtext,
                                    x,
                                    y + 20,
                                    kCellW,

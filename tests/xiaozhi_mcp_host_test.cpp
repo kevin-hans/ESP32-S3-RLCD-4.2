@@ -180,6 +180,49 @@ const cJSON *tools_from_response(const cJSON *root)
     return tools;
 }
 
+void test_dashboard_tools_pages()
+{
+    xiaozhi_mcp_enable_dashboard_tools(true);
+    // 全部工具（含看板工具）超过 4KB 回复缓冲，必须分页；逐页取完后应拿到每个工具恰好一次，
+    // 且每页整包都能写进 4KB 缓冲。
+    int total = 0;
+    int pages = 0;
+    bool seen_todo = false;
+    bool seen_settings = false;
+    const char *cursor = "";
+    char next[16] = {};
+    for (int guard = 0; guard < 8; ++guard) {
+        char request[160];
+        std::snprintf(request, sizeof(request),
+                      "{\"jsonrpc\":\"2.0\",\"method\":\"tools/list\",\"params\":{\"cursor\":\"%s\"},\"id\":%d}",
+                      cursor, 100 + guard);
+        JsonOwner page = send_request(request);
+        const cJSON *tools = tools_from_response(page.value);
+        total += cJSON_GetArraySize(tools);
+        ++pages;
+        seen_todo = seen_todo || tools_contains(tools, "self.todo.add");
+        seen_settings = seen_settings || tools_contains(tools, "self.dashboard.settings");
+        const cJSON *result = cJSON_GetObjectItem(response_payload(page.value), "result");
+        const cJSON *next_cursor = cJSON_GetObjectItem(result, "nextCursor");
+        if (!cJSON_IsString(next_cursor)) {
+            break;
+        }
+        std::snprintf(next, sizeof(next), "%s", next_cursor->valuestring);
+        cursor = next;
+    }
+    expect(pages >= 2, "all tools must not fit in a single 4KB page");
+    expect(total == 2 + 12, "paged tools lost or duplicated entries (2 base tools + 12 dashboard tools)");
+    expect(seen_todo && seen_settings, "tools missing across pages");
+
+    JsonOwner call = send_request(
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.todo.add\",\"arguments\":{\"text\":\"milk\"}},\"id\":4}");
+    expect(response_payload(call.value) != nullptr, "dashboard tool call got no response");
+    JsonOwner bad = send_request(
+        "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"self.todo.add\",\"arguments\":{}},\"id\":5}");
+    expect(cJSON_GetObjectItem(response_payload(bad.value), "error") != nullptr, "missing text must be invalid params");
+    xiaozhi_mcp_enable_dashboard_tools(false);
+}
+
 void test_non_mcp_and_initialize()
 {
     char response[64] = "unchanged";
@@ -742,6 +785,7 @@ bool save_hourly_chime_setting()
 int main()
 {
     test_non_mcp_and_initialize();
+    test_dashboard_tools_pages();
     test_default_tool_whitelist();
     test_device_status();
     test_volume_control();

@@ -2,12 +2,12 @@
 #pragma once
 
 #include "weather_types.h"
+#include "i18n.h"
 
 #include <stddef.h>
 #include <stdint.h>
 #include <time.h>
 
-inline constexpr const char *kWeatherBoardSunCountdownPlaceholder = "距日落 --:--";
 
 struct WeatherBoardSunSchedule {
     bool ready = false;

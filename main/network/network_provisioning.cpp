@@ -32,8 +32,7 @@ constexpr const char *kConfigEventReasonProvisioningSave = "provisioning save";
 #define OFFLINE_MODE_ENABLED_MANUAL_TIME_FORMAT "offline mode enabled with manual time: %04d-%02d-%02d %02d:%02d:%02d"
 #define PROVISIONING_EMPTY_BODY_LOG "provisioning ignored empty request body"
 #define PROVISIONING_EMPTY_SSID_LOG "provisioning ignored empty ssid"
-#define PROVISIONING_EMPTY_API_KEY_LOG "provisioning ignored empty api key for online setup"
-#define PROVISIONING_EMPTY_API_HOST_LOG "provisioning ignored empty api host for online setup"
+#define PROVISIONING_EMPTY_API_HOST_LOG "provisioning rejected api key without api host"
 #define PROVISIONING_INVALID_WEATHER_CITY_LOG "provisioning ignored invalid weather city"
 #define PROVISIONING_SAVED_FORMAT "provisioning saved ssid=%s pass_len=%u api_key=%s len=%u api_host=%s len=%u tz=%s weather_city=%s city_len=%u"
 
@@ -157,17 +156,15 @@ bool save_credentials_from_body(const char *body)
             fields.pass[sizeof(fields.pass) - 1] = '\0';
         }
     }
+    // API 密钥和 Host 是选填：留空时沿用已保存的值；都没有就使用无需密钥的 Open-Meteo。
     if (fields.api_key[0] == '\0') {
         (void)network_weather_api_key_snapshot(fields.api_key, sizeof(fields.api_key));
-    }
-    if (fields.api_key[0] == '\0') {
-        ESP_LOGW(TAG, "%s", PROVISIONING_EMPTY_API_KEY_LOG);
-        return false;
     }
     if (fields.api_host[0] == '\0') {
         (void)network_weather_api_host_snapshot(fields.api_host, sizeof(fields.api_host));
     }
-    if (fields.api_host[0] == '\0') {
+    // 有密钥就必须有 Host（和风天气的专属域名）；否则请求无处可发。
+    if (fields.api_key[0] != '\0' && fields.api_host[0] == '\0') {
         ESP_LOGW(TAG, "%s", PROVISIONING_EMPTY_API_HOST_LOG);
         return false;
     }

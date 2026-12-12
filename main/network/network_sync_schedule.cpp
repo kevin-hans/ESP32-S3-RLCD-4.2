@@ -261,7 +261,8 @@ int network_boot_budget_remaining_ms(int64_t deadline_us, int64_t now_us)
 uint32_t network_idle_wait_ms(time_t now,
                               time_t next_boot_due_at,
                               time_t next_ntp_retry_at,
-                              time_t next_daily_ntp_at)
+                              time_t next_daily_ntp_at,
+                              time_t next_feed_at)
 {
     uint32_t wait_ms = next_daily_ntp_at > now
                            ? future_deadline_wait_ms(now,
@@ -282,6 +283,12 @@ uint32_t network_idle_wait_ms(time_t now,
                                                     kIdleFallbackWaitMs);
         if (ntp_wait < wait_ms) {
             wait_ms = ntp_wait;
+        }
+    }
+    if (next_feed_at > now) {
+        uint32_t feed_wait = future_deadline_wait_ms(now, next_feed_at, kIdleFallbackWaitMs);
+        if (feed_wait < wait_ms) {
+            wait_ms = feed_wait;
         }
     }
     if (wait_ms < kIdleMinimumWaitMs) {

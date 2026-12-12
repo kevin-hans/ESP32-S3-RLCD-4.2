@@ -1,4 +1,5 @@
 // 验证 QWeather 预警标题组装、颜色等级、压缩和排序规则。
+#include "app_language.h"
 #include "qweather_alert_text.h"
 
 #include <assert.h>
@@ -35,6 +36,26 @@ int main()
     assert(strcmp(alerts.titles[2], "低温蓝色预警") == 0);
     assert(alerts.ranks[0] > alerts.ranks[1]);
     assert(alerts.ranks[1] > alerts.ranks[2]);
+
+    // 日语：颜色名、后缀和压缩规则都跟随语言；颜色等级（按英文代码）不变。
+    language_set(Language::kJa);
+    assert(strcmp(warning_color_name("yellow"), "黄色") == 0);
+    assert(strcmp(warning_color_name("red"), "赤色") == 0);
+    assert(strcmp(warning_color_name("blue"), "青色") == 0);
+    assert(strcmp(warning_color_name("black"), "黒色") == 0);
+    assert(warning_color_rank("red") > warning_color_rank("orange"));
+    assert(build_weather_alert_title(title, sizeof(title), "強風", "red", "予備"));
+    assert(strcmp(title, "強風赤色警報") == 0);
+    // 超过 6 个字时去掉"警報"，并把颜色名缩成一个字。
+    assert(build_weather_alert_title(title, sizeof(title), "暴風雪", "red", ""));
+    assert(strcmp(title, "暴風雪赤色警報") == 0);
+    WeatherAlertData ja_alerts = {};
+    add_weather_alert_title(&ja_alerts, title, warning_color_rank("red"));
+    assert(strcmp(ja_alerts.titles[0], "暴風雪赤") == 0);
+    assert(build_weather_alert_title(title, sizeof(title), "大雨", "yellow", ""));
+    assert(strcmp(title, "大雨黄色警報") == 0);
+    language_set(Language::kZh);
+    assert(strcmp(warning_color_name("red"), "红色") == 0);
 
     return 0;
 }

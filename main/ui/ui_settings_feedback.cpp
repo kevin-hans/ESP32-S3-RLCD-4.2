@@ -1,5 +1,6 @@
 // 维护设置页反馈文本和手动网络同步状态，不承担设置页绘制。
 #include "ui_settings_feedback.h"
+#include "i18n.h"
 
 #include "app_event_group.h"
 #include "app_metadata.h"
@@ -23,9 +24,6 @@ StaticTaskMutex s_settings_feedback_mutex;
 EXT_RAM_BSS_ATTR char s_settings_feedback_text[kSettingsFeedbackTextLen] = {};
 TickType_t s_settings_feedback_until_tick = 0;
 #define SETTINGS_MANUAL_SYNC_TIMEOUT_LOG_FORMAT "settings manual sync timeout: op=%d"
-constexpr const char *kSettingsNtpTimeoutFeedback = "时间同步超时";
-constexpr const char *kSettingsWeatherTimeoutFeedback = "天气同步超时";
-constexpr const char *kSettingsSayingTimeoutFeedback = "一言更新超时";
 static_assert(sizeof(s_settings_feedback_text) == kSettingsFeedbackTextLen,
               "settings feedback storage must match the public text contract");
 static_assert(kSettingsSyncNone == 0, "settings sync state default must mean idle");
@@ -156,13 +154,13 @@ bool finish_settings_sync_if_timed_out(TickType_t now)
     ESP_LOGW(TAG, SETTINGS_MANUAL_SYNC_TIMEOUT_LOG_FORMAT, op);
     if (op == kSettingsSyncNtp) {
         app_event_group_clear_bits(kManualNtpSyncBit);
-        finish_settings_sync(kSettingsSyncNtp, kSettingsNtpTimeoutFeedback);
+        finish_settings_sync(kSettingsSyncNtp, tr(Str::FbNtpTimeout));
     } else if (op == kSettingsSyncWeather) {
         app_event_group_clear_bits(kManualWeatherSyncBit);
-        finish_settings_sync(kSettingsSyncWeather, kSettingsWeatherTimeoutFeedback);
+        finish_settings_sync(kSettingsSyncWeather, tr(Str::FbWeatherTimeout));
     } else if (op == kSettingsSyncSaying) {
         app_event_group_clear_bits(kManualSayingSyncBit);
-        finish_settings_sync(kSettingsSyncSaying, kSettingsSayingTimeoutFeedback);
+        finish_settings_sync(kSettingsSyncSaying, tr(Str::FbSayingTimeout));
     } else {
         settings_sync_state_clear_if(op);
     }

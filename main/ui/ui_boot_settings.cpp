@@ -1,5 +1,6 @@
 // 构建并刷新设置页及其菜单交互。
 #include "ui_boot_settings.h"
+#include "i18n.h"
 
 #include "alarm_menu_policy.h"
 #include "alarm_services.h"
@@ -19,6 +20,7 @@
 #include "ui_settings_ota_panel.h"
 #include "ui_widgets.h"
 #include "ui_work_page_catalog.h"
+#include "dashboard_state.h"
 #include "xiaozhi_auto_return_state.h"
 
 #include <esp_attr.h>
@@ -101,6 +103,7 @@ SettingsSecondaryStateSnapshot settings_secondary_state_snapshot(
             snapshot.alarm_enabled_count = alarm.enabled_count;
             snapshot.xiaozhi_auto_return_enabled =
                 xiaozhi_auto_return_enabled_load();
+            snapshot.news_enabled = dashboard_news_enabled();
         }
     }
     return snapshot;
@@ -144,7 +147,10 @@ int collect_visible_work_page_order(int *indices,
 #define SETTINGS_SECONDARY_LABEL_CREATE_FAILED_FORMAT "settings secondary label create failed index=%d"
 #define SETTINGS_SWITCH_DOT_CREATE_FAILED_FORMAT "settings switch dot create failed index=%d"
 
-constexpr const char *kSettingsPrimaryItems[kSettingsPrimaryCount] = {"网络", "声音", "显示", "系统"};
+constexpr Str kSettingsPrimaryItems[kSettingsPrimaryCount] = {
+    Str::SettingsPrimaryNetwork, Str::SettingsPrimarySound,
+    Str::SettingsPrimaryDisplay, Str::SettingsPrimarySystem,
+};
 constexpr const char *kSettingsPageOrderEntryFormat = "%d %s";
 #define SETTINGS_SWITCH_SLOT_INDEX_OUT_OF_RANGE_FORMAT "settings switch slot index out of range: %d"
 constexpr const char *kSettingsLabelPlaceholder = "--";
@@ -208,7 +214,6 @@ static_assert(array_count(s_settings_switch_dots) == kSettingsSecondaryMaxCount,
               "settings switch dot storage must match secondary slot count");
 static_assert(array_count(kSettingsFixedTexts) > 0, "settings fixed text registry must not be empty");
 static_assert(array_count(kBootSettingsLogTexts) > 0, "boot/settings log registry must not be empty");
-static_assert(cstr_array_nonempty(kSettingsPrimaryItems), "settings primary menu texts must be non-empty");
 static_assert(cstr_array_nonempty(kSettingsFixedTexts), "settings fixed texts must be non-empty");
 static_assert(cstr_array_nonempty(kBootSettingsLogTexts), "boot/settings log texts must be non-empty");
 static_assert(settings_layout::kSettingsGridColumns > 0,
@@ -307,7 +312,7 @@ void build_settings_page()
                         18,
                         352,
                         28,
-                        "设置",
+                        tr(Str::SettingsTitle),
                         "settings title create failed");
     make_black_bar(screen, 24, 52, 352, 3);
 
@@ -361,7 +366,7 @@ void build_settings_page()
                         270,
                         352,
                         22,
-                        "KEY选择  长按返回  BOOT确认",
+                        tr(Str::SettingsNavHint),
                         "settings hint label create failed");
 }
 
@@ -408,7 +413,7 @@ bool update_settings_primary_items(int primary, bool selection_changed)
     bool changed = false;
     for (int i = 0; i < kSettingsPrimaryCount; ++i) {
         if (s_settings_labels[i]) {
-            changed |= set_label_text_if_changed(s_settings_labels[i], kSettingsPrimaryItems[i]);
+            changed |= set_label_text_if_changed(s_settings_labels[i], tr(kSettingsPrimaryItems[i]));
             if (selection_changed) {
                 style_settings_item(s_settings_labels[i], i == primary);
             }
@@ -548,11 +553,13 @@ void update_settings_switch_slot(int index,
                !navigation.page_toggle_mode &&
                !navigation.page_order_mode &&
                (index == kDisplaySettingsAlarmItem ||
-                index == kDisplaySettingsXiaozhiAutoReturnItem)) {
+                index == kDisplaySettingsXiaozhiAutoReturnItem ||
+                index == kDisplaySettingsNewsItem)) {
         dot_visible = true;
         dot_on = index == kDisplaySettingsAlarmItem
                      ? secondary_state.alarm_enabled
-                     : secondary_state.xiaozhi_auto_return_enabled;
+                     : (index == kDisplaySettingsNewsItem ? secondary_state.news_enabled
+                                                          : secondary_state.xiaozhi_auto_return_enabled);
     }
     if (s_settings_switch_dots[index]) {
         set_obj_visible(s_settings_switch_dots[index], dot_visible);

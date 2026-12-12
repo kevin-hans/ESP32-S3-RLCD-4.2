@@ -2,6 +2,8 @@
 #include "qweather_alert_text.h"
 
 #include "app_constexpr.h"
+#include "app_language.h"
+#include "i18n.h"
 #include "app_text_format.h"
 
 #include <stdio.h>
@@ -25,30 +27,43 @@ constexpr size_t kUtf8FourByteLen = 4;
 constexpr const char *kWeatherAlertEventColorFormat = "%s%s%s";
 constexpr const char *kWeatherAlertEventOnlyFormat = "%s%s";
 
+// 颜色名按语言取：下标与 Language 枚举一致（0 中文，1 日语）。
 struct WarningColorInfo {
     const char *code;
-    const char *name;
-    const char *short_name;
+    const char *name[kLanguageCount];
+    const char *short_name[kLanguageCount];
     int rank;
 };
 
+const char *color_name(const WarningColorInfo &color)
+{
+    return color.name[static_cast<uint8_t>(language_get())];
+}
+
+const char *color_short_name(const WarningColorInfo &color)
+{
+    return color.short_name[static_cast<uint8_t>(language_get())];
+}
+
 constexpr WarningColorInfo kWarningColors[] = {
-    {"blue", "蓝色", "蓝", 2},
-    {"yellow", "黄色", "黄", 3},
-    {"orange", "橙色", "橙", 4},
-    {"red", "红色", "红", 5},
-    {"white", "白色", "白", 1},
-    {"black", "黑色", "黑", 1},
+    {"blue", {"蓝色", "青色"}, {"蓝", "青"}, 2},
+    {"yellow", {"黄色", "黄色"}, {"黄", "黄"}, 3},
+    {"orange", {"橙色", "橙色"}, {"橙", "橙"}, 4},
+    {"red", {"红色", "赤色"}, {"红", "赤"}, 5},
+    {"white", {"白色", "白色"}, {"白", "白"}, 1},
+    {"black", {"黑色", "黒色"}, {"黑", "黒"}, 1},
 };
 
 constexpr bool warning_color_table_valid()
 {
     for (const WarningColorInfo &color : kWarningColors) {
-        if (!cstr_nonempty(color.code) ||
-            !cstr_nonempty(color.name) ||
-            !cstr_nonempty(color.short_name) ||
-            color.rank < 0) {
+        if (!cstr_nonempty(color.code) || color.rank < 0) {
             return false;
+        }
+        for (uint8_t lang = 0; lang < kLanguageCount; ++lang) {
+            if (!cstr_nonempty(color.name[lang]) || !cstr_nonempty(color.short_name[lang])) {
+                return false;
+            }
         }
     }
     return true;
@@ -175,9 +190,9 @@ void compact_weather_alert_title(char *title, size_t title_len)
     if (alert_utf8_char_count(title) <= kWeatherAlertCompactTitleChars) {
         return;
     }
-    replace_all(title, title_len, kWeatherAlertSuffix, "");
+    replace_all(title, title_len, tr(Str::WeatherAlertSuffix), "");
     for (const WarningColorInfo &color : kWarningColors) {
-        replace_all(title, title_len, color.name, color.short_name);
+        replace_all(title, title_len, color_name(color), color_short_name(color));
     }
     if (alert_utf8_char_count(title) > kWeatherAlertCompactTitleChars) {
         char clipped[kWeatherAlertTitleLen] = {};
@@ -203,14 +218,14 @@ bool format_weather_alert_title(char *title,
                                 size_t title_len,
                                 const char *format,
                                 const char *event_name,
-                                const char *color_name = nullptr)
+                                const char *color_text = nullptr)
 {
     if (!app_text::output_buffer_available(title, title_len) || !format) {
         return false;
     }
-    int written = color_name
-                      ? snprintf(title, title_len, format, event_name, color_name, kWeatherAlertSuffix)
-                      : snprintf(title, title_len, format, event_name, kWeatherAlertSuffix);
+    int written = color_text
+                      ? snprintf(title, title_len, format, event_name, color_text, tr(Str::WeatherAlertSuffix))
+                      : snprintf(title, title_len, format, event_name, tr(Str::WeatherAlertSuffix));
     if (written < 0) {
         title[0] = '\0';
         return false;
@@ -233,7 +248,7 @@ static_assert(warning_color_table_valid(), "weather warning color entries must b
 const char *warning_color_name(const char *code)
 {
     const WarningColorInfo *color = find_warning_color(code);
-    return color ? color->name : "";
+    return color ? color_name(*color) : "";
 }
 
 int warning_color_rank(const char *code)

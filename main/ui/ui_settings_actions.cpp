@@ -6,12 +6,18 @@
 #include "alarm_services.h"
 #include "app_constexpr.h"
 #include "app_event_group.h"
+#include "app_language.h"
 #include "app_metadata.h"
 #include "app_runtime_timing.h"
 #include "audio_services.h"
 #include "chime_runtime_state.h"
 #include "chime_settings.h"
 #include "custom_assets.h"
+#include "i18n.h"
+#include "dashboard_feed.h"
+#include "dashboard_state.h"
+#include "news_source.h"
+#include "network_runtime_events.h"
 #include "manual_weather_city_state.h"
 #include "network_config.h"
 #include "device_settings_persistence.h"
@@ -42,51 +48,7 @@ constexpr int kSettingsFeedbackDefaultMs = 2500;
 constexpr int kSettingsFeedbackBusyMs = 2000;
 constexpr int kSettingsFeedbackSavedMs = 1800;
 constexpr int kSettingsFeedbackInstructionMs = 3500;
-constexpr const char *kSettingsSaveFailedFeedback = "保存失败";
-constexpr const char *kSettingsOrderSavedFeedback = "页面顺序已保存";
-constexpr const char *kSettingsSyncBusyFeedback = "请等待同步完成";
-constexpr const char *kSettingsOfflineEnabledFeedback = "离线模式已开启";
-constexpr const char *kSettingsOfflineDisabledFeedback = "离线模式已关闭";
-constexpr const char *kOfflinePageUnavailableFeedback = "当前处于离线模式";
-constexpr const char *kManualWeatherCityEditFeedback = "请进入配网页/小智/网页修改";
-constexpr const char *kManualWeatherCityClearConfirmFeedback = "再次确认清除";
-constexpr const char *kManualWeatherCityAutoFeedback = "已恢复自动定位";
-constexpr const char *kManualNtpSyncFeedback = "正在同步时间...";
-constexpr const char *kManualWeatherSyncFeedback = "正在同步天气...";
-constexpr const char *kManualSayingSyncFeedback = "正在更新一言...";
-constexpr const char *kSoundVolumeFeedbackFormat = "音量 %d%%";
-constexpr const char *kSoundIndexFeedbackFormat = "声音 %d";
-constexpr const char *kHourlyChimeEnabledFeedback = "整点提醒已开启";
-constexpr const char *kHourlyChimeDisabledFeedback = "整点提醒已关闭";
-constexpr const char *kAllDayChimeEnabledFeedback = "全天提醒已开启";
-constexpr const char *kAllDayChimeDisabledFeedback = "全天提醒已关闭";
-constexpr const char *kPageOrderInstructionFeedback = "BOOT交换并保存";
-constexpr const char *kPageSwitchInstructionFeedback = "页面开关：BOOT切换";
-constexpr const char *kLastWorkPageFeedback = "至少保留一个页面";
-constexpr const char *kXiaozhiNeedsHomeFeedback = "请至少保留一个非小智页面";
-constexpr const char *kXiaozhiHomeBlockedFeedback = "小智AI不能设为主页";
-constexpr const char *kPomodoroRunningFeedback = "请先取消番茄钟";
-constexpr const char *kXiaozhiAutoReturnEnabledFeedback = "小智节能已开启";
-constexpr const char *kXiaozhiAutoReturnDisabledFeedback = "小智节能已关闭";
-constexpr const char *kGalleryRotationBuiltinFeedback = "默认图片固定24h";
-constexpr const char *kGalleryRotationFeedbackFormat = "图片切换 %s";
-constexpr const char *kAlarmDisabledFeedback = "闹钟已关闭";
-constexpr const char *kAlarmEnabledFeedback = "闹钟已开启";
-constexpr const char *kAlarmListInstructionFeedback = "BOOT开关 KEY下一项";
-constexpr const char *kCountdownCancelledFeedback = "倒计时已取消";
-constexpr const char *kAlarmClearConfirmFeedback = "再次按 BOOT 清空";
-constexpr const char *kAlarmClearedFeedback = "已清空";
-constexpr const char *kAlarmSetByXiaozhiFeedback = "请通过小智AI设置";
 constexpr const char *kWorkPageFeedbackFormat = "%s%s";
-constexpr const char *kWorkPageEnabledSuffix = "已开启";
-constexpr const char *kWorkPageDisabledSuffix = "已关闭";
-constexpr const char *kOfflineSetupConfirmFeedback = "再次确认进入配网";
-constexpr const char *kSetupStartFailedFeedback = "配网启动失败";
-constexpr const char *kOfflineSetupInstructionFeedback = "请完成配网后关闭";
-constexpr const char *kNetworkDiagSyncFeedback = "正在网络检测...";
-constexpr const char *kFactoryResetConfirmFeedback = "再次按 BOOT 确认";
-constexpr const char *kFactoryResetFailedFeedback = "恢复失败";
-constexpr size_t kSettingsFeedbackTextSize = 32;
 #define HOURLY_CHIME_SETTING_LOG_FORMAT "hourly chime %s"
 #define ALL_DAY_CHIME_SETTING_LOG_FORMAT "hourly chime all-day %s"
 #define CHIME_SETTING_ENABLED_LOG_VALUE "enabled"
@@ -100,64 +62,6 @@ constexpr size_t kSettingsFeedbackTextSize = 32;
 #define FACTORY_RESET_REQUESTED_LOG "factory reset requested from settings"
 #define SYSTEM_INFO_REQUESTED_LOG "system info requested from settings"
 
-constexpr const char *kSettingsActionTexts[] = {
-    kSettingsSaveFailedFeedback,
-    kSettingsOrderSavedFeedback,
-    kSettingsSyncBusyFeedback,
-    kSettingsOfflineEnabledFeedback,
-    kSettingsOfflineDisabledFeedback,
-    kOfflinePageUnavailableFeedback,
-    kManualWeatherCityEditFeedback,
-    kManualWeatherCityClearConfirmFeedback,
-    kManualWeatherCityAutoFeedback,
-    kManualNtpSyncFeedback,
-    kManualWeatherSyncFeedback,
-    kManualSayingSyncFeedback,
-    kSoundVolumeFeedbackFormat,
-    kSoundIndexFeedbackFormat,
-    kHourlyChimeEnabledFeedback,
-    kHourlyChimeDisabledFeedback,
-    kAllDayChimeEnabledFeedback,
-    kAllDayChimeDisabledFeedback,
-    kPageOrderInstructionFeedback,
-    kPageSwitchInstructionFeedback,
-    kLastWorkPageFeedback,
-    kXiaozhiNeedsHomeFeedback,
-    kXiaozhiHomeBlockedFeedback,
-    kPomodoroRunningFeedback,
-    kXiaozhiAutoReturnEnabledFeedback,
-    kXiaozhiAutoReturnDisabledFeedback,
-    kGalleryRotationBuiltinFeedback,
-    kGalleryRotationFeedbackFormat,
-    kAlarmDisabledFeedback,
-    kAlarmEnabledFeedback,
-    kAlarmListInstructionFeedback,
-    kCountdownCancelledFeedback,
-    kAlarmClearConfirmFeedback,
-    kAlarmClearedFeedback,
-    kAlarmSetByXiaozhiFeedback,
-    kWorkPageFeedbackFormat,
-    kWorkPageEnabledSuffix,
-    kWorkPageDisabledSuffix,
-    kOfflineSetupConfirmFeedback,
-    kSetupStartFailedFeedback,
-    kOfflineSetupInstructionFeedback,
-    kNetworkDiagSyncFeedback,
-    kFactoryResetConfirmFeedback,
-    kFactoryResetFailedFeedback,
-    HOURLY_CHIME_SETTING_LOG_FORMAT,
-    ALL_DAY_CHIME_SETTING_LOG_FORMAT,
-    CHIME_SETTING_ENABLED_LOG_VALUE,
-    CHIME_SETTING_DISABLED_LOG_VALUE,
-    MANUAL_WEATHER_CITY_CLEARED_SYNC_LOG,
-    MANUAL_NTP_SYNC_REQUESTED_LOG,
-    MANUAL_WEATHER_SYNC_REQUESTED_LOG,
-    MANUAL_SAYING_SYNC_REQUESTED_LOG,
-    MANUAL_NETWORK_DIAG_REQUESTED_LOG,
-    FACTORY_RESET_CONFIRM_REQUESTED_LOG,
-    FACTORY_RESET_REQUESTED_LOG,
-    SYSTEM_INFO_REQUESTED_LOG,
-};
 
 constexpr bool work_page_index_valid(int page)
 {
@@ -176,16 +80,16 @@ uint8_t toggled_work_page_mask(uint8_t current_mask, int page)
 void set_formatted_settings_feedback(const char *format, ...)
 {
     if (!format) {
-        set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+        set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
         return;
     }
-    char feedback[kSettingsFeedbackTextSize] = {};
+    char feedback[kSettingsFeedbackTextLen] = {};
     va_list args;
     va_start(args, format);
     int written = vsnprintf(feedback, sizeof(feedback), format, args);
     va_end(args);
     if (ui_text::format_failed(written, sizeof(feedback))) {
-        set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+        set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
         return;
     }
     set_settings_feedback(feedback, kSettingsFeedbackDefaultMs);
@@ -197,7 +101,7 @@ bool save_chime_setting_or_restore(const ChimeRuntimeSnapshot &previous)
         return true;
     }
     chime_runtime_snapshot_store(previous);
-    set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+    set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
     return false;
 }
 
@@ -227,8 +131,6 @@ void clear_inactive_settings_confirmation(int primary, int selected)
 static_assert(kWorkPageCount > 0 && kWorkPageCount <= 8,
               "work page mask in settings UI is stored as uint8_t");
 static_assert(kAllWorkPageMask != 0, "settings UI must have at least one work page bit");
-static_assert(array_count(kSettingsActionTexts) > 0, "settings action text registry must not be empty");
-static_assert(cstr_array_nonempty(kSettingsActionTexts), "settings action texts must be non-empty");
 } // namespace
 
 namespace {
@@ -236,26 +138,26 @@ void handle_page_order_settings_action()
 {
     uint8_t previous_order[kWorkPageCount] = {};
     if (!work_page_order_normalize_and_copy(previous_order, sizeof(previous_order))) {
-        set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+        set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
         return;
     }
     SettingsNavigationSnapshot navigation = settings_navigation_snapshot();
     int current = valid_enabled_work_page_order_index(navigation.page_order_selection);
     int next = next_enabled_work_page_order_index(current);
     if (!swap_work_page_order_entries_preserving_home(current, next)) {
-        set_settings_feedback(kXiaozhiHomeBlockedFeedback, kSettingsFeedbackDefaultMs);
+        set_settings_feedback(tr(Str::FbXiaozhiNotHome), kSettingsFeedbackDefaultMs);
         return;
     }
     if (save_work_page_order()) {
         navigation.page_order_selection = next;
         settings_navigation_store(navigation);
         active_work_page_store(first_enabled_work_page());
-        set_settings_feedback(kSettingsOrderSavedFeedback, kSettingsFeedbackSavedMs);
+        set_settings_feedback(tr(Str::FbOrderSaved), kSettingsFeedbackSavedMs);
     } else {
         work_page_order_replace(previous_order, sizeof(previous_order));
         navigation.page_order_selection = current;
         settings_navigation_store(navigation);
-        set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+        set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
     }
 }
 
@@ -263,46 +165,46 @@ void handle_network_settings_action(int selected)
 {
     if (selected == kNetworkSettingsWeatherCityItem) {
         if (!manual_weather_city_is_configured()) {
-            set_settings_feedback(kManualWeatherCityEditFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbCityEdit), kSettingsFeedbackDefaultMs);
             return;
         }
         if (!settings_confirmation_pending(SettingsConfirmation::kWeatherCityClear)) {
             settings_confirmation_request(SettingsConfirmation::kWeatherCityClear);
-            set_settings_feedback(kManualWeatherCityClearConfirmFeedback, kSettingsTimeoutMs);
+            set_settings_feedback(tr(Str::FbCityClearConfirm), kSettingsTimeoutMs);
             return;
         }
         if (!clear_manual_weather_city()) {
-            set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
             return;
         }
         settings_confirmation_clear(SettingsConfirmation::kWeatherCityClear);
         if (offline_mode_enabled_load()) {
-            set_settings_feedback(kManualWeatherCityAutoFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbCityAuto), kSettingsFeedbackDefaultMs);
             return;
         }
         queue_manual_settings_sync(kSettingsSyncWeather,
-                                   kManualWeatherSyncFeedback,
+                                   tr(Str::FbSyncWeather),
                                    MANUAL_WEATHER_CITY_CLEARED_SYNC_LOG,
                                    kManualWeatherSyncBit);
         return;
     }
     if (offline_mode_enabled_load()) {
-        set_settings_feedback(kSettingsOfflineEnabledFeedback, kSettingsFeedbackDefaultMs);
+        set_settings_feedback(tr(Str::FbOfflineOn), kSettingsFeedbackDefaultMs);
         return;
     }
     if (selected == kNetworkSettingsNtpItem) {
         queue_manual_settings_sync(kSettingsSyncNtp,
-                                   kManualNtpSyncFeedback,
+                                   tr(Str::FbSyncNtp),
                                    MANUAL_NTP_SYNC_REQUESTED_LOG,
                                    kManualNtpSyncBit);
     } else if (selected == kNetworkSettingsWeatherItem) {
         queue_manual_settings_sync(kSettingsSyncWeather,
-                                   kManualWeatherSyncFeedback,
+                                   tr(Str::FbSyncWeather),
                                    MANUAL_WEATHER_SYNC_REQUESTED_LOG,
                                    kManualWeatherSyncBit);
     } else if (selected == kNetworkSettingsSayingItem) {
         queue_manual_settings_sync(kSettingsSyncSaying,
-                                   kManualSayingSyncFeedback,
+                                   tr(Str::FbSyncSaying),
                                    MANUAL_SAYING_SYNC_REQUESTED_LOG,
                                    kManualSayingSyncBit);
     }
@@ -319,7 +221,7 @@ void handle_sound_settings_action(int selected)
         if (!save_chime_setting_or_restore(previous)) {
             return;
         }
-        set_formatted_settings_feedback(kSoundVolumeFeedbackFormat, next.volume_percent);
+        set_formatted_settings_feedback(tr(Str::FbVolumeFmt), next.volume_percent);
         request_settings_confirmation_chime();
     } else if (selected == kSoundSettingsSoundItem) {
         const ChimeRuntimeSnapshot previous = chime_runtime_snapshot_load();
@@ -330,7 +232,7 @@ void handle_sound_settings_action(int selected)
         if (!save_chime_setting_or_restore(previous)) {
             return;
         }
-        set_formatted_settings_feedback(kSoundIndexFeedbackFormat, next.sound_index + 1);
+        set_formatted_settings_feedback(tr(Str::FbSoundFmt), next.sound_index + 1);
         request_settings_confirmation_chime();
     } else if (selected == kSoundSettingsHourlyItem) {
         const ChimeRuntimeSnapshot previous = chime_runtime_snapshot_load();
@@ -341,7 +243,7 @@ void handle_sound_settings_action(int selected)
             return;
         }
         const bool enabled = next.hourly_enabled;
-        set_settings_feedback(enabled ? kHourlyChimeEnabledFeedback : kHourlyChimeDisabledFeedback,
+        set_settings_feedback(enabled ? tr(Str::FbHourlyOn) : tr(Str::FbHourlyOff),
                               kSettingsFeedbackDefaultMs);
         ESP_LOGI(TAG,
                  HOURLY_CHIME_SETTING_LOG_FORMAT,
@@ -358,7 +260,7 @@ void handle_sound_settings_action(int selected)
             return;
         }
         const bool enabled = next.all_day;
-        set_settings_feedback(enabled ? kAllDayChimeEnabledFeedback : kAllDayChimeDisabledFeedback,
+        set_settings_feedback(enabled ? tr(Str::FbAllDayOn) : tr(Str::FbAllDayOff),
                               kSettingsFeedbackDefaultMs);
         ESP_LOGI(TAG,
                  ALL_DAY_CHIME_SETTING_LOG_FORMAT,
@@ -382,24 +284,24 @@ void handle_alarm_list_settings_action()
     case AlarmMenuRowKind::kAlarm: {
         const bool enable = !info.dot_on;
         if (!alarm_set_entry_enabled(info.id, enable, /*persist_now=*/true)) {
-            set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
             return;
         }
-        set_settings_feedback(enable ? kAlarmEnabledFeedback : kAlarmDisabledFeedback,
+        set_settings_feedback(enable ? tr(Str::FbAlarmOn) : tr(Str::FbAlarmOff),
                               kSettingsFeedbackDefaultMs);
         return;
     }
     case AlarmMenuRowKind::kCountdown:
         if (!countdown_cancel(info.id)) {
-            set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
             return;
         }
-        set_settings_feedback(kCountdownCancelledFeedback, kSettingsFeedbackDefaultMs);
+        set_settings_feedback(tr(Str::FbCountdownCancelled), kSettingsFeedbackDefaultMs);
         return;
     case AlarmMenuRowKind::kClearAll: {
         if (!settings_confirmation_pending(SettingsConfirmation::kAlarmClearAll)) {
             settings_confirmation_request(SettingsConfirmation::kAlarmClearAll);
-            set_settings_feedback(kAlarmClearConfirmFeedback, kSettingsTimeoutMs);
+            set_settings_feedback(tr(Str::FbAlarmClearConfirm), kSettingsTimeoutMs);
             return;
         }
         settings_confirmation_clear(SettingsConfirmation::kAlarmClearAll);
@@ -408,11 +310,11 @@ void handle_alarm_list_settings_action()
         navigation.selection = 0;
         settings_navigation_store(navigation);
         // 删除后若保存失败，alarm_services 会保留待保存标记，稍后重试，这里不必回滚。
-        set_settings_feedback(kAlarmClearedFeedback, kSettingsFeedbackDefaultMs);
+        set_settings_feedback(tr(Str::FbAlarmCleared), kSettingsFeedbackDefaultMs);
         return;
     }
     case AlarmMenuRowKind::kEmpty:
-        set_settings_feedback(kAlarmSetByXiaozhiFeedback, kSettingsFeedbackInstructionMs);
+        set_settings_feedback(tr(Str::FbAlarmViaXiaozhi), kSettingsFeedbackInstructionMs);
         return;
     case AlarmMenuRowKind::kNone:
     default:
@@ -435,28 +337,28 @@ void handle_display_settings_action(int selected)
         if (offline_mode_enabled_load() &&
             !page_was_enabled &&
             work_page_requires_network(page)) {
-            set_settings_feedback(kOfflinePageUnavailableFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbOfflinePageUnavailable), kSettingsFeedbackDefaultMs);
             return;
         }
         const uint8_t next_mask = toggled_work_page_mask(previous_mask, page);
         if (next_mask == 0) {
-            set_settings_feedback(kLastWorkPageFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbLastPage), kSettingsFeedbackDefaultMs);
             return;
         }
         if (!work_page_mask_has_valid_home(next_mask)) {
-            set_settings_feedback(kXiaozhiNeedsHomeFeedback, kSettingsFeedbackInstructionMs);
+            set_settings_feedback(tr(Str::FbNeedHome), kSettingsFeedbackInstructionMs);
             return;
         }
         if (page == kWorkPageXiaozhiAI &&
             page_was_enabled &&
             pomodoro_is_running()) {
-            set_settings_feedback(kPomodoroRunningFeedback, kSettingsFeedbackInstructionMs);
+            set_settings_feedback(tr(Str::FbPomodoroRunning), kSettingsFeedbackInstructionMs);
             return;
         }
         work_page_enabled_mask_store(next_mask);
         if (!save_work_page_settings()) {
             work_page_enabled_mask_store(previous_mask);
-            set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
             return;
         }
         notify_network_sync_runtime_state_changed();
@@ -464,7 +366,7 @@ void handle_display_settings_action(int selected)
         ensure_active_work_page_enabled();
         set_formatted_settings_feedback(kWorkPageFeedbackFormat,
                                         work_page_name(page),
-                                        page_will_be_enabled ? kWorkPageEnabledSuffix : kWorkPageDisabledSuffix);
+                                        page_will_be_enabled ? tr(Str::FbPageOnSuffix) : tr(Str::FbPageOffSuffix));
         return;
     }
     if (selected == kDisplaySettingsPageSwitchItem) {
@@ -472,7 +374,7 @@ void handle_display_settings_action(int selected)
         navigation.page_toggle_mode = true;
         navigation.selection = 0;
         settings_navigation_store(navigation);
-        set_settings_feedback(kPageSwitchInstructionFeedback, kSettingsFeedbackInstructionMs);
+        set_settings_feedback(tr(Str::FbPageSwitchHint), kSettingsFeedbackInstructionMs);
         return;
     }
     if (selected == kDisplaySettingsOrderItem) {
@@ -480,7 +382,7 @@ void handle_display_settings_action(int selected)
         navigation.page_order_mode = true;
         navigation.page_order_selection = first_enabled_work_page_order_index();
         settings_navigation_store(navigation);
-        set_settings_feedback(kPageOrderInstructionFeedback, kSettingsFeedbackInstructionMs);
+        set_settings_feedback(tr(Str::FbOrderHint), kSettingsFeedbackInstructionMs);
         return;
     }
     if (selected == kDisplaySettingsAlarmItem) {
@@ -489,7 +391,7 @@ void handle_display_settings_action(int selected)
         navigation.alarm_list_mode = true;
         navigation.selection = 0;
         settings_navigation_store(navigation);
-        set_settings_feedback(kAlarmListInstructionFeedback, kSettingsFeedbackInstructionMs);
+        set_settings_feedback(tr(Str::FbAlarmListHint), kSettingsFeedbackInstructionMs);
         return;
     }
     if (selected == kDisplaySettingsXiaozhiAutoReturnItem) {
@@ -497,18 +399,18 @@ void handle_display_settings_action(int selected)
         xiaozhi_auto_return_enabled_store(!previous);
         if (!save_xiaozhi_auto_return_setting()) {
             xiaozhi_auto_return_enabled_store(previous);
-            set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
             return;
         }
         set_settings_feedback(xiaozhi_auto_return_enabled_load()
-                                  ? kXiaozhiAutoReturnEnabledFeedback
-                                  : kXiaozhiAutoReturnDisabledFeedback,
+                                  ? tr(Str::FbXiaozhiSaverOn)
+                                  : tr(Str::FbXiaozhiSaverOff),
                               kSettingsFeedbackDefaultMs);
         return;
     }
     if (selected == kDisplaySettingsGalleryRotationItem) {
         if (custom_assets_gallery_count() <= 0) {
-            set_settings_feedback(kGalleryRotationBuiltinFeedback,
+            set_settings_feedback(tr(Str::FbGalleryBuiltin),
                                   kSettingsFeedbackInstructionMs);
             return;
         }
@@ -517,14 +419,72 @@ void handle_display_settings_action(int selected)
         gallery_rotation_period_store(next);
         if (!save_gallery_rotation_setting()) {
             gallery_rotation_period_store(previous);
-            set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
             return;
         }
-        set_formatted_settings_feedback(kGalleryRotationFeedbackFormat,
+        set_formatted_settings_feedback(tr(Str::FbGalleryFmt),
                                         gallery_rotation_period_label(next));
         return;
     }
-    set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+    if (selected == kDisplaySettingsNewsItem) {
+        // 日语有两个源：关 -> ITmedia -> Yahoo! -> 关；中文只有开/关。
+        const bool japanese = language_get() == Language::kJa;
+        const bool was_on = dashboard_news_enabled();
+        const bool was_alt = dashboard_news_alt_source();
+        bool next = !was_on;
+        bool next_alt = was_alt;
+        if (japanese && was_on && !was_alt) {
+            next = true; // ITmedia -> Yahoo!
+            next_alt = true;
+        } else if (japanese && was_on && was_alt) {
+            next = false; // Yahoo! -> 关，下次打开回到 ITmedia
+            next_alt = false;
+        } else if (japanese) {
+            next_alt = false;
+        }
+        const bool ok = dashboard_set_news_alt_source(next_alt) && dashboard_set_news_enabled(next);
+        if (!ok) {
+            set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
+            return;
+        }
+        if (next && japanese) {
+            set_formatted_settings_feedback(tr(Str::FbNewsSourceFmt),
+                                            news_source_name(news_source_select(true, next_alt)));
+        } else {
+            set_settings_feedback(next ? tr(Str::FbNewsOn) : tr(Str::FbNewsOff), kSettingsFeedbackDefaultMs);
+        }
+        if (next && japanese && (!was_on || next_alt != was_alt)) {
+            dashboard_feed_news_source_changed();
+        }
+        if (next) {
+            dashboard_feed_request_now();
+            notify_network_sync_runtime_state_changed(); // 唤醒联网任务，尽快抓一次新闻
+        }
+        return;
+    }
+    if (selected == kDisplaySettingsLanguageItem) {
+        // 循环切换语言并保存；保存失败则回滚，界面保持原语言。
+        const Language previous = language_get();
+        language_set(language_next(previous));
+        if (!save_language_setting()) {
+            language_set(previous);
+            set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
+            return;
+        }
+        set_settings_feedback(tr(Str::SettingsLanguageChanged), kSettingsFeedbackDefaultMs);
+        // 新闻源随语言变（中文 IT之家 / 日语 ITmedia 或 Yahoo!）：清掉旧语言的新闻并重抓。
+        dashboard_feed_news_source_changed();
+        notify_network_sync_runtime_state_changed();
+        // 已缓存的天气文字、预警和建议还是旧语言，联网时重新同步一次天气。
+        if (!offline_mode_enabled_load()) {
+            queue_manual_settings_sync(kSettingsSyncWeather,
+                                       tr(Str::FbSyncWeather),
+                                       MANUAL_WEATHER_SYNC_REQUESTED_LOG,
+                                       kManualWeatherSyncBit);
+        }
+        return;
+    }
+    set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
 }
 
 void handle_system_settings_action(int selected)
@@ -532,39 +492,39 @@ void handle_system_settings_action(int selected)
     if (selected == kSystemSettingsOfflineItem) {
         if (!offline_mode_enabled_load()) {
             if (!set_offline_mode_enabled(true)) {
-                set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+                set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
                 return;
             }
             settings_confirmation_clear(SettingsConfirmation::kOfflineDisable);
-            set_settings_feedback(kSettingsOfflineEnabledFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbOfflineOn), kSettingsFeedbackDefaultMs);
             return;
         }
         if (can_leave_offline_mode_without_setup()) {
             if (!set_offline_mode_enabled(false)) {
-                set_settings_feedback(kSettingsSaveFailedFeedback, kSettingsFeedbackDefaultMs);
+                set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
                 return;
             }
             settings_confirmation_clear(SettingsConfirmation::kOfflineDisable);
-            set_settings_feedback(kSettingsOfflineDisabledFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbOfflineOff), kSettingsFeedbackDefaultMs);
             return;
         }
         if (!settings_confirmation_pending(SettingsConfirmation::kOfflineDisable)) {
             settings_confirmation_request(SettingsConfirmation::kOfflineDisable);
-            set_settings_feedback(kOfflineSetupConfirmFeedback, kSettingsTimeoutMs);
+            set_settings_feedback(tr(Str::FbSetupConfirm), kSettingsTimeoutMs);
             return;
         }
         if (!request_setup_portal_start()) {
-            set_settings_feedback(kSetupStartFailedFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbSetupFailed), kSettingsFeedbackDefaultMs);
             return;
         }
         settings_confirmation_clear(SettingsConfirmation::kOfflineDisable);
-        set_settings_feedback(kOfflineSetupInstructionFeedback, kSettingsFeedbackInstructionMs);
+        set_settings_feedback(tr(Str::FbSetupInstruction), kSettingsFeedbackInstructionMs);
     } else if (selected == kSystemSettingsNetworkDiagItem) {
         if (offline_mode_enabled_load()) {
-            set_settings_feedback(kSettingsOfflineEnabledFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbOfflineOn), kSettingsFeedbackDefaultMs);
             return;
         }
-        begin_settings_sync(kSettingsSyncNetworkDiag, kNetworkDiagSyncFeedback);
+        begin_settings_sync(kSettingsSyncNetworkDiag, tr(Str::FbDiagSync));
         ESP_LOGI(TAG, "%s", MANUAL_NETWORK_DIAG_REQUESTED_LOG);
         network_diag_reset();
         settings_page_clear();
@@ -579,17 +539,17 @@ void handle_system_settings_action(int selected)
     } else if (selected == kSystemSettingsFactoryResetItem) {
         if (!settings_confirmation_pending(SettingsConfirmation::kFactoryReset)) {
             settings_confirmation_request(SettingsConfirmation::kFactoryReset);
-            set_settings_feedback(kFactoryResetConfirmFeedback, kSettingsTimeoutMs);
+            set_settings_feedback(tr(Str::FbResetConfirm), kSettingsTimeoutMs);
             ESP_LOGW(TAG, "%s", FACTORY_RESET_CONFIRM_REQUESTED_LOG);
             return;
         }
         ESP_LOGW(TAG, "%s", FACTORY_RESET_REQUESTED_LOG);
         if (!clear_saved_config()) {
-            set_settings_feedback(kFactoryResetFailedFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbResetFailed), kSettingsFeedbackDefaultMs);
             return;
         }
         if (!request_setup_portal_start()) {
-            set_settings_feedback(kSetupStartFailedFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbSetupFailed), kSettingsFeedbackDefaultMs);
             return;
         }
         SettingsNavigationSnapshot navigation = settings_navigation_snapshot();
@@ -609,7 +569,7 @@ void handle_system_settings_action(int selected)
         ESP_LOGI(TAG, "%s", SYSTEM_INFO_REQUESTED_LOG);
     } else if (selected == kSystemSettingsOtaItem) {
         if (offline_mode_enabled_load()) {
-            set_settings_feedback(kSettingsOfflineEnabledFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbOfflineOn), kSettingsFeedbackDefaultMs);
             return;
         }
         ota_handle_info_key();
@@ -618,10 +578,10 @@ void handle_system_settings_action(int selected)
         // Existing WiFi/api_key/api_host/timezone/city are pre-populated in the
         // form so the user can change one field without retyping everything.
         if (!request_setup_portal_start()) {
-            set_settings_feedback(kSetupStartFailedFeedback, kSettingsFeedbackDefaultMs);
+            set_settings_feedback(tr(Str::FbSetupFailed), kSettingsFeedbackDefaultMs);
             return;
         }
-        set_settings_feedback(kOfflineSetupInstructionFeedback, kSettingsFeedbackInstructionMs);
+        set_settings_feedback(tr(Str::FbSetupInstruction), kSettingsFeedbackInstructionMs);
     }
 }
 } // namespace
@@ -658,7 +618,7 @@ void handle_settings_action()
         return;
     }
     if (is_settings_sync_busy()) {
-        set_settings_feedback(kSettingsSyncBusyFeedback, kSettingsFeedbackBusyMs);
+        set_settings_feedback(tr(Str::FbSyncBusy), kSettingsFeedbackBusyMs);
         return;
     }
     clear_inactive_settings_confirmation(primary, selected);

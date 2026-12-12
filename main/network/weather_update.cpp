@@ -4,9 +4,13 @@
 #include "ip_geolocation_client.h"
 #include "network_https_resources.h"
 #include "network_credentials_state.h"
+#include "jma_client.h"
+#include "jma_offices.h"
+#include "openmeteo_client.h"
 #include "qweather_client.h"
 
 #include "app_constexpr.h"
+#include "app_language.h"
 #include "app_metadata.h"
 #include "battery_runtime_state.h"
 #include "manual_weather_city_state.h"
@@ -23,10 +27,13 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace {
 constexpr size_t kQweatherCityIdSize = 24;
+constexpr const char *kOpenMeteoCacheId = "om";
 constexpr size_t kWeatherCityNameSize = 32;
 constexpr size_t kWeatherCoordinateTextSize = sizeof(WeatherData{}.lat);
 constexpr int64_t kWeatherIpRetryContextTtlUs = 2LL * 60LL * 1000000LL;
@@ -388,16 +395,163 @@ WeatherUpdateResult update_weather_by_ip_location(WeatherUpdateWorkspace &worksp
     log_weather_update_warning(kWeatherIpLookupUpdateFailedLog);
     return WeatherUpdateResult::kFailed;
 }
+// ---- 无 API 密钥时使用 Open-Meteo ----
+
+// 把 IP 定位得到的 "经度,纬度" 拆成纬度/经度文本。
+bool split_ip_coordinates(const char *location, char *lat, size_t lat_len, char *lon, size_t lon_len)
+{
+    const char *comma = location ? strchr(location, ',') : nullptr;
+    if (!comma || static_cast<size_t>(comma - location) >= lon_len || strlen(comma + 1) >= lat_len) {
+        return false;
+    }
+    memcpy(lon, location, static_cast<size_t>(comma - location));
+    lon[comma - location] = '\0';
+    strlcpy(lat, comma + 1, lat_len);
+    return true;
+}
+
+// 位置在日本时，用 JMA 的官方天气文案和警报覆盖 Open-Meteo 的结果。任何一步失败都保留原结果。
+void overlay_jma_if_in_japan(WeatherUpdateWorkspace &workspace)
+{
+    const JmaOffice *office = jma_nearest_office(atof(workspace.weather.lat), atof(workspace.weather.lon));
+    if (!office) {
+        return;
+    }
+    if (!prepare_weather_followup_request("jma forecast")) {
+        return;
+    }
+    char area_code[16] = {};
+    if (jma_fetch_forecast_overlay(office->code, &workspace.weather, &workspace.forecast, area_code, sizeof(area_code)) <= 0) {
+        return;
+    }
+    if (prepare_weather_followup_request("jma warning")) {
+        (void)jma_fetch_alerts(office->code, area_code, &workspace.alert);
+    }
+}
+
+WeatherUpdateResult fetch_and_commit_openmeteo(WeatherUpdateWorkspace &workspace)
+{
+    if (!prepare_weather_followup_request("forecast")) {
+        return WeatherUpdateResult::kResourceDeferred;
+    }
+    if (!openmeteo_fetch_forecast(workspace.weather.lat,
+                                  workspace.weather.lon,
+                                  &workspace.weather,
+                                  &workspace.forecast)) {
+        return WeatherUpdateResult::kFailed;
+    }
+    // Open-Meteo 没有气象预警接口：预警默认为空；位置在日本时用气象厅官方预报和警报补充（尽力而为）。
+    workspace.alert = WeatherAlertData{};
+    overlay_jma_if_in_japan(workspace);
+    if (!prepare_weather_followup_request("air")) {
+        commit_weather_resource_deferred_snapshot(workspace.weather,
+                                                  workspace.alert,
+                                                  workspace.forecast,
+                                                  false,
+                                                  true);
+        return WeatherUpdateResult::kResourceDeferred;
+    }
+    const bool air_ok =
+        openmeteo_fetch_air(workspace.weather.lat, workspace.weather.lon, &workspace.air);
+    commit_weather_update_snapshot(workspace.weather,
+                                   workspace.alert,
+                                   workspace.forecast,
+                                   workspace.air,
+                                   true,
+                                   air_ok);
+    return WeatherUpdateResult::kSuccess;
+}
+
+WeatherUpdateResult update_weather_openmeteo_by_manual_city(WeatherUpdateWorkspace &workspace)
+{
+    ESP_LOGI(TAG, WEATHER_UPDATE_MANUAL_CITY_FORMAT, workspace.manual_city);
+    strlcpy(workspace.location, workspace.manual_city, sizeof(workspace.location));
+    bool resolved = restore_weather_city_resolution_cache(&workspace);
+    if (!resolved) {
+        resolved = openmeteo_lookup_city_status(workspace.manual_city,
+                                                workspace.lookup_city,
+                                                sizeof(workspace.lookup_city),
+                                                workspace.weather.lat,
+                                                sizeof(workspace.weather.lat),
+                                                workspace.weather.lon,
+                                                sizeof(workspace.weather.lon)) == kOpenMeteoLookupOk;
+        if (resolved) {
+            strlcpy(workspace.city_id, kOpenMeteoCacheId, sizeof(workspace.city_id));
+            store_weather_city_resolution_cache(workspace);
+        }
+    }
+    if (!resolved) {
+        ESP_LOGW(TAG, WEATHER_MANUAL_CITY_LOOKUP_FAILED_FORMAT, workspace.manual_city);
+        return WeatherUpdateResult::kFailed;
+    }
+    // 显示用户输入的城市名，找不到时才退回地理编码返回的名称。
+    copy_first_nonempty_text(workspace.weather.city,
+                             sizeof(workspace.weather.city),
+                             workspace.manual_city,
+                             workspace.lookup_city);
+    return fetch_and_commit_openmeteo(workspace);
+}
+
+WeatherUpdateResult update_weather_openmeteo_by_ip_location(WeatherUpdateWorkspace &workspace)
+{
+    if (!restore_weather_ip_retry_context(&workspace)) {
+        if (!ip_geolocation_lookup(workspace.location,
+                                   sizeof(workspace.location),
+                                   workspace.ip_city,
+                                   sizeof(workspace.ip_city))) {
+            clear_weather_ip_retry_context();
+            log_weather_update_warning(kWeatherIpGeolocationLookupFailedLog);
+            return WeatherUpdateResult::kFailed;
+        }
+        trim_ascii(workspace.location);
+        store_weather_ip_retry_context(workspace);
+    }
+    if (!split_ip_coordinates(workspace.location,
+                              workspace.weather.lat,
+                              sizeof(workspace.weather.lat),
+                              workspace.weather.lon,
+                              sizeof(workspace.weather.lon))) {
+        clear_weather_ip_retry_context();
+        return WeatherUpdateResult::kFailed;
+    }
+    copy_first_nonempty_text(workspace.weather.city,
+                             sizeof(workspace.weather.city),
+                             workspace.ip_city,
+                             workspace.location);
+    const WeatherUpdateResult result = fetch_and_commit_openmeteo(workspace);
+    if (result != WeatherUpdateResult::kResourceDeferred) {
+        clear_weather_ip_retry_context();
+    }
+    return result;
+}
+
+// 天气来源或界面语言变化后，缓存里的城市编号/名称不能再沿用。
+void invalidate_caches_if_source_changed(bool use_openmeteo)
+{
+    static int s_last_source = -1;
+    static Language s_last_language = Language::kZh;
+    const int source = use_openmeteo ? 1 : 0;
+    const Language language = language_get();
+    if (s_last_source != source || s_last_language != language) {
+        clear_weather_ip_retry_context();
+        clear_weather_city_resolution_cache();
+        s_last_source = source;
+        s_last_language = language;
+    }
+}
 } // namespace
 
 WeatherUpdateResult perform_weather_update()
 {
-    if (!network_weather_api_key_configured() || battery_low_mode_load()) {
+    // 配置了和风天气密钥就用和风天气（有预警、国内更准）；否则使用无需密钥的 Open-Meteo。
+    const bool use_openmeteo = !network_weather_api_key_configured();
+    if (battery_low_mode_load()) {
         clear_weather_ip_retry_context();
         clear_weather_city_resolution_cache();
         clear_weather_ready_event();
         return WeatherUpdateResult::kFailed;
     }
+    invalidate_caches_if_source_changed(use_openmeteo);
 
     WeatherUpdateWorkspace &workspace = s_weather_update_workspace;
     memset(&workspace, 0, sizeof(workspace));
@@ -407,7 +561,9 @@ WeatherUpdateResult perform_weather_update()
     }
     if (workspace.manual_city[0] != '\0') {
         clear_weather_ip_retry_context();
-        return update_weather_by_manual_city(workspace.manual_city, workspace);
+        return use_openmeteo ? update_weather_openmeteo_by_manual_city(workspace)
+                             : update_weather_by_manual_city(workspace.manual_city, workspace);
     }
-    return update_weather_by_ip_location(workspace);
+    return use_openmeteo ? update_weather_openmeteo_by_ip_location(workspace)
+                         : update_weather_by_ip_location(workspace);
 }

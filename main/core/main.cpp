@@ -12,6 +12,7 @@
 #include "audio_services.h"
 #include "custom_assets.h"
 #include "daily_saying_state.h"
+#include "dashboard_state.h"
 #include "input_tasks.h"
 #include "manual_weather_city_state.h"
 #include "network_credentials_state.h"
@@ -70,6 +71,7 @@
 #define MAIN_LOCAL_SENSOR_STATE_INIT_FAILED_LOG_FORMAT "local sensor state initialization failed"
 #define MAIN_OTA_RUNTIME_STATE_INIT_FAILED_LOG_FORMAT "OTA runtime state initialization failed"
 #define MAIN_DAILY_SAYING_STATE_INIT_FAILED_LOG_FORMAT "daily saying state initialization failed"
+#define MAIN_DASHBOARD_STATE_INIT_FAILED_LOG_FORMAT "dashboard state initialization failed"
 #define MAIN_MANUAL_WEATHER_CITY_STATE_INIT_FAILED_LOG_FORMAT "manual weather city state initialization failed"
 #define MAIN_WEATHER_CITY_MCP_STATE_INIT_FAILED_LOG_FORMAT "weather city MCP state initialization failed"
 #define MAIN_WIFI_PORTAL_STATE_INIT_FAILED_LOG_FORMAT "Wi-Fi portal state initialization failed"
@@ -150,6 +152,7 @@ constexpr AppInitializerSpec kCoreRuntimeStateInitializers[] = {
     {init_hourly_sensor_history_state, MAIN_HOURLY_SENSOR_HISTORY_STATE_INIT_FAILED_LOG_FORMAT},
     {init_local_sensor_state, MAIN_LOCAL_SENSOR_STATE_INIT_FAILED_LOG_FORMAT},
     {daily_saying_state_init, MAIN_DAILY_SAYING_STATE_INIT_FAILED_LOG_FORMAT},
+    {dashboard_state_init, MAIN_DASHBOARD_STATE_INIT_FAILED_LOG_FORMAT},
     {init_manual_weather_city_state, MAIN_MANUAL_WEATHER_CITY_STATE_INIT_FAILED_LOG_FORMAT},
     {wifi_portal_state_init, MAIN_WIFI_PORTAL_STATE_INIT_FAILED_LOG_FORMAT},
     {battery_runtime_state_init, MAIN_BATTERY_RUNTIME_STATE_INIT_FAILED_LOG_FORMAT},

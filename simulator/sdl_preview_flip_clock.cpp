@@ -1,11 +1,15 @@
 // 构建 SDL 温湿时钟数字牌、传感器状态和日期农历主体。
 #include "sdl_preview_flip_clock.h"
+#include "i18n.h"
 
 #include <cstddef>
 #include <cstdio>
 #include <vector>
 
 #include "flip_sensor_icons.h"
+#include "ui_fonts.h"
+#include "app_language.h"
+#include "calendar_lunar.h"
 #include "sdl_preview_flip_cards.h"
 #include "sdl_preview_widgets.h"
 
@@ -121,14 +125,21 @@ void build_flip_clock_preview_body(lv_obj_t *screen, const struct tm *local)
     lv_obj_t *day_labels[] = {day, day_bold_x, day_bold_y};
     style_white_center_labels(day_labels, sizeof(day_labels) / sizeof(day_labels[0]));
 
+    // 与固件一致：副文本取自 calendar_day_info，字库按语言选用。
+    struct tm lunar_tm = *local;
+    lunar_tm.tm_hour = 12;
+    CalendarDayInfo lunar_info;
+    calendar_day_info(lunar_tm, &lunar_info);
+    const char *lunar_text = lunar_info.subtext[0] ? lunar_info.subtext : "--";
+    const lv_font_t *lunar_font = language_get() == Language::kJa ? &jp_flip_lunar_22 : &zh_flip_lunar_22;
     lv_obj_t *lunar = sdl_preview_widgets::make_label_with_font(
-        screen, 270, 243, 112, 42, "初八", &zh_flip_lunar_22);
+        screen, 270, 243, 112, 42, lunar_text, lunar_font);
     lv_obj_t *lunar_bold_x = sdl_preview_widgets::make_label_with_font(
-        screen, 271, 243, 112, 42, "初八", &zh_flip_lunar_22);
+        screen, 271, 243, 112, 42, lunar_text, lunar_font);
     lv_obj_t *lunar_bold_y = sdl_preview_widgets::make_label_with_font(
-        screen, 270, 244, 112, 42, "初八", &zh_flip_lunar_22);
+        screen, 270, 244, 112, 42, lunar_text, lunar_font);
     lv_obj_t *lunar_bold_xy = sdl_preview_widgets::make_label_with_font(
-        screen, 271, 244, 112, 42, "初八", &zh_flip_lunar_22);
+        screen, 271, 244, 112, 42, lunar_text, lunar_font);
     lv_obj_t *lunar_labels[] = {lunar, lunar_bold_x, lunar_bold_y, lunar_bold_xy};
     style_white_center_labels(lunar_labels, sizeof(lunar_labels) / sizeof(lunar_labels[0]));
 }

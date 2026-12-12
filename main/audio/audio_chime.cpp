@@ -10,6 +10,7 @@
 #include "single_pending_task_gate.h"
 #include "wifi_portal_state.h"
 #include "wifi_radio_state.h"
+#include "xiaozhi_ai.h"
 
 #include "display_bsp.h"
 
@@ -320,7 +321,8 @@ void play_hourly_chime(int hour, bool enforce_quiet_hours)
     const AudioChimeDecision decision = audio_hourly_chime_decision({
         battery_low_mode_load(),
         ota_state == kOtaUpdating,
-        wifi_radio_on_load(),
+        // 小智占着 Wi-Fi（首页待唤醒/小智页）时射频一直开着，不能因此永远不报时。
+        wifi_radio_on_load() && !xiaozhi_ai_network_keepalive_active(),
         setup_portal_active_load(),
         ota_state == kOtaChecking,
         enforce_quiet_hours,

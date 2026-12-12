@@ -23,11 +23,14 @@ bool saved_page_order_matches(nvs_handle_t nvs,
 uint8_t read_saved_page_mask(nvs_handle_t nvs)
 {
     uint8_t page_mask = kCurrentKnownPageMask;
-    if (nvs_get_u8(nvs, kPageMaskV5Key, &page_mask) == ESP_OK) {
+    if (nvs_get_u8(nvs, kPageMaskV6Key, &page_mask) == ESP_OK) {
         return normalize_work_page_enabled_mask(page_mask);
     }
+    if (nvs_get_u8(nvs, kPageMaskV5Key, &page_mask) == ESP_OK) {
+        return normalize_work_page_enabled_mask(migrate_v5_page_mask(page_mask));
+    }
     if (nvs_get_u8(nvs, kPageMaskV4Key, &page_mask) == ESP_OK) {
-        return normalize_work_page_enabled_mask(migrate_v4_page_mask(page_mask));
+        return normalize_work_page_enabled_mask(migrate_v5_page_mask(migrate_v4_page_mask(page_mask)));
     }
     return page_mask;
 }
@@ -38,18 +41,22 @@ bool read_saved_page_order(nvs_handle_t nvs, uint8_t *page_order, size_t page_or
         return false;
     }
     size_t stored_len = page_order_size;
-    if (nvs_get_blob(nvs, kPageOrderV5Key, page_order, &stored_len) == ESP_OK &&
+    if (nvs_get_blob(nvs, kPageOrderV6Key, page_order, &stored_len) == ESP_OK &&
         stored_len == page_order_size) {
         return true;
+    }
+    uint8_t v5_order[kLegacyV5WorkPageCount] = {};
+    stored_len = sizeof(v5_order);
+    if (nvs_get_blob(nvs, kPageOrderV5Key, v5_order, &stored_len) == ESP_OK &&
+        stored_len == sizeof(v5_order)) {
+        return migrate_v5_page_order(v5_order, sizeof(v5_order), page_order, page_order_size);
     }
     uint8_t legacy_order[kLegacyV4WorkPageCount] = {};
     stored_len = sizeof(legacy_order);
     return nvs_get_blob(nvs, kPageOrderV4Key, legacy_order, &stored_len) == ESP_OK &&
            stored_len == sizeof(legacy_order) &&
-           migrate_v4_page_order(legacy_order,
-                                 sizeof(legacy_order),
-                                 page_order,
-                                 page_order_size);
+           migrate_v4_page_order(legacy_order, sizeof(legacy_order), v5_order, sizeof(v5_order)) &&
+           migrate_v5_page_order(v5_order, sizeof(v5_order), page_order, page_order_size);
 }
 
 esp_err_t write_work_page_order_nvs(nvs_handle_t nvs,
@@ -67,7 +74,7 @@ esp_err_t write_work_page_order_nvs(nvs_handle_t nvs,
     if (saved_page_order_matches(nvs, page_order, page_order_size)) {
         return ESP_OK;
     }
-    esp_err_t write_err = nvs_set_blob(nvs, kPageOrderV5Key, page_order, page_order_size);
+    esp_err_t write_err = nvs_set_blob(nvs, kPageOrderV6Key, page_order, page_order_size);
     if (write_err == ESP_OK && changed) {
         *changed = true;
     }

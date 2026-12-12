@@ -1,5 +1,6 @@
 // 实现闹钟/倒计时响铃弹层：画在 lv_layer_top 上，不受当前显示页面影响。
 #include "ui_alarm_overlay.h"
+#include "i18n.h"
 
 #include "alarm_services.h"
 #include "ui_fonts.h"
@@ -14,7 +15,6 @@ constexpr int kBoxW = 328;
 constexpr int kBoxH = 188;
 constexpr int kBorder = 3;
 constexpr int kInnerX = 12;
-constexpr const char *kHintText = "按任意键停止";
 
 struct OverlayObjects {
     lv_obj_t *box = nullptr;
@@ -62,7 +62,7 @@ bool ensure_objects()
                                        &lv_font_montserrat_48);
     created.detail = make_label_with_font(created.box, kInnerX, 86, inner_w, 20, "", &zh_font_16);
     created.label = make_label_with_font(created.box, kInnerX, 108, inner_w, 40, "", &zh_font_16);
-    created.hint = make_label_with_font(created.box, kInnerX, 154, inner_w, 20, kHintText,
+    created.hint = make_label_with_font(created.box, kInnerX, 154, inner_w, 20, tr(Str::AlarmOverlayHint),
                                         &zh_font_16);
     if (!created.title || !created.big || !created.detail || !created.label || !created.hint) {
         lv_obj_del(created.box); // 子对象随父对象一起删除

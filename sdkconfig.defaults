@@ -56,3 +56,6 @@ CONFIG_LV_INDEV_DEF_READ_PERIOD=50
 CONFIG_LV_TXT_BREAK_CHARS=" ,.;:-_)}"
 CONFIG_LV_BUILD_EXAMPLES=n
 CONFIG_LV_USE_SNAPSHOT=n
+
+# NTP: pool.ntp.org / ntp.aliyun.com / time.windows.com 三个服务器都配置，避免单个服务器不可达时一直超时
+CONFIG_LWIP_SNTP_MAX_SERVERS=3

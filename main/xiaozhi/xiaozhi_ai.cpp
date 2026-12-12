@@ -1,5 +1,6 @@
 // 复用本项目网络与电源服务对接小智官方激活和 WebSocket 会话。
 #include "xiaozhi_ai.h"
+#include "i18n.h"
 
 #include "app_tick_time.h"
 #include "active_work_page_state.h"
@@ -64,13 +65,6 @@ constexpr uint32_t kMcpWeatherRefreshTimeoutMs = 150000;
 // 官方实现为 Opus 编解码任务预留 24 KiB。这里的任务还负责 WebSocket
 // 协议，因此至少保持相同栈空间，避免进入 SILK 编码器后破坏任务栈。
 constexpr uint32_t kXiaozhiTaskStackSize = 24 * 1024;
-constexpr const char *kWifiStatus = "正在连接Wi-Fi";
-constexpr const char *kReadyStatus = "等待唤醒词";
-constexpr const char *kErrorStatus = "小智服务不可用";
-constexpr const char *kNoWifiDetail = "请先在系统设置中配置 Wi-Fi";
-constexpr const char *kOfflineDetail = "离线模式下无法使用小智 AI";
-constexpr const char *kBoundDetail = "说出唤醒词即可开始对话";
-constexpr const char *kWakeWordFailureDetail = "语音监听初始化失败，请稍后重试";
 constexpr EventBits_t kAiPageActiveBit = BIT0;
 constexpr EventBits_t kAiWakeBit = BIT1;
 #define XIAOZHI_STATE_INIT_FAILED_LOG "Xiaozhi AI state initialization failed"
@@ -157,7 +151,7 @@ bool handle_wake_interrupt(WebsocketSession &session, VoiceCodecRuntime &codec_r
     session.user_text_hold_until = 0;
     session.user_text_hold_set = false;
     session.pending_assistant_text[0] = '\0';
-    xiaozhi_snapshot_set(kXiaozhiAiListening, "已打断", "请继续说话");
+    xiaozhi_snapshot_set(kXiaozhiAiListening, tr(Str::XzInterrupted), tr(Str::XzContinueTalk));
     ESP_LOGI(TAG,
              "Xiaozhi wake interrupt: abort=%d listen=%d feedback=%d playback=%d",
              abort_sent,
@@ -214,7 +208,7 @@ bool run_voice_conversation()
         ready = xiaozhi_voice_start_conversation();
     }
     if (ready) {
-        xiaozhi_snapshot_set(kXiaozhiAiListening, "正在聆听", "请开始说话");
+        xiaozhi_snapshot_set(kXiaozhiAiListening, tr(Str::XzListening), tr(Str::XzStartTalk));
     }
     TickType_t last_activity = xTaskGetTickCount();
     while (ready && (xEventGroupGetBits(s_events) & kAiPageActiveBit) != 0 &&
@@ -323,7 +317,7 @@ bool run_voice_conversation()
                    tts_final_frames_settled(session)) {
             if (weather_city_mcp_save_pending()) {
                 ESP_LOGI(TAG, "Xiaozhi weather city reply finished; closing voice session for safe refresh");
-                xiaozhi_snapshot_set(kXiaozhiAiActivating, "天气城市已设置", "正在后台更新全部天气");
+                xiaozhi_snapshot_set(kXiaozhiAiActivating, tr(Str::XzCitySet), tr(Str::XzUpdatingWeather));
                 break;
             }
             if (!resume_xiaozhi_microphone_after_playback()) {
@@ -350,17 +344,17 @@ bool run_voice_conversation()
                 session.empty_reply_continuation_pending = true;
                 session.empty_reply_continuation_deadline =
                     last_activity + pdMS_TO_TICKS(kXiaozhiEmptyReplyContinuationMs);
-                xiaozhi_snapshot_set(kXiaozhiAiListening, "没有听完整", "请继续说，或重新说一遍");
+                xiaozhi_snapshot_set(kXiaozhiAiListening, tr(Str::XzIncomplete), tr(Str::XzSayAgain));
                 ESP_LOGI(TAG,
                          "Xiaozhi empty reply; continuation window=%u ms",
                          static_cast<unsigned>(kXiaozhiEmptyReplyContinuationMs));
             } else if (user_subtitle_hold_active(&session)) {
-                xiaozhi_snapshot_set_status_preserving_detail(kXiaozhiAiListening, "正在聆听");
+                xiaozhi_snapshot_set_status_preserving_detail(kXiaozhiAiListening, tr(Str::XzListening));
             } else {
                 bool had_pending_subtitle = session.pending_assistant_text[0] != '\0';
                 publish_pending_assistant_text(&session);
                 if (!had_pending_subtitle) {
-                    xiaozhi_snapshot_set(kXiaozhiAiListening, "正在聆听", "请继续说话");
+                    xiaozhi_snapshot_set(kXiaozhiAiListening, tr(Str::XzListening), tr(Str::XzContinueTalk));
                 }
             }
             session.turn_user_text_received = false;
@@ -430,7 +424,7 @@ void ensure_wake_word_listening()
         stop_voice_session();
     }
     if (!xiaozhi_voice_start()) {
-        xiaozhi_snapshot_set(kXiaozhiAiError, kErrorStatus, kWakeWordFailureDetail);
+        xiaozhi_snapshot_set(kXiaozhiAiError, tr(Str::XzErrorStatus), tr(Str::XzWakeWordFail));
         // The listener owns no audio resources after a failed start. Drop the
         // realtime network/CPU policy during the bounded retry window instead
         // of burning full session power while only the error page is visible.
@@ -438,7 +432,7 @@ void ensure_wake_word_listening()
         return;
     }
     s_voice_started = true;
-    xiaozhi_snapshot_set(kXiaozhiAiReady, kReadyStatus, kBoundDetail);
+    xiaozhi_snapshot_set(kXiaozhiAiReady, tr(Str::XzReadyStatus), tr(Str::XzBoundDetail));
     xiaozhi_power_session_set_idle(true);
 }
 
@@ -473,7 +467,7 @@ void xiaozhi_ai_task(void *)
         bool active = (bits & kAiPageActiveBit) != 0;
         if (!active) {
             release_realtime_network();
-            xiaozhi_snapshot_set(kXiaozhiAiInactive, kXiaozhiDefaultStatus, "");
+            xiaozhi_snapshot_set(kXiaozhiAiInactive, tr(Str::XiaozhiPreparing), "");
             s_task_exited.store(true);
             vTaskSuspend(nullptr);
             return;
@@ -484,7 +478,7 @@ void xiaozhi_ai_task(void *)
             if (!pomodoro_audio_paused) {
                 xiaozhi_tts_playback_stop();
                 stop_voice_session();
-                xiaozhi_snapshot_set(kXiaozhiAiReady, kReadyStatus, kBoundDetail);
+                xiaozhi_snapshot_set(kXiaozhiAiReady, tr(Str::XzReadyStatus), tr(Str::XzBoundDetail));
                 xiaozhi_power_session_set_idle(true);
                 pomodoro_audio_paused = true;
                 ESP_LOGI(TAG, "Xiaozhi audio paused for pomodoro completion");
@@ -498,7 +492,7 @@ void xiaozhi_ai_task(void *)
         }
         if (pomodoro_audio_paused) {
             pomodoro_audio_paused = false;
-            xiaozhi_snapshot_set(kXiaozhiAiReady, kReadyStatus, kBoundDetail);
+            xiaozhi_snapshot_set(kXiaozhiAiReady, tr(Str::XzReadyStatus), tr(Str::XzBoundDetail));
             ESP_LOGI(TAG, "Xiaozhi audio resuming after pomodoro completion");
         }
         const bool offline_mode = offline_mode_enabled_load();
@@ -506,9 +500,9 @@ void xiaozhi_ai_task(void *)
                                              network_wifi_credentials_configured())) {
             release_realtime_network();
             if (offline_mode) {
-                xiaozhi_snapshot_set(kXiaozhiAiError, kErrorStatus, kOfflineDetail);
+                xiaozhi_snapshot_set(kXiaozhiAiError, tr(Str::XzErrorStatus), tr(Str::XzOfflineDetail));
             } else {
-                xiaozhi_snapshot_set(kXiaozhiAiWaitingForWifi, kWifiStatus, kNoWifiDetail);
+                xiaozhi_snapshot_set(kXiaozhiAiWaitingForWifi, tr(Str::XzWifiStatus), tr(Str::XzNoWifiDetail));
             }
             xEventGroupWaitBits(s_events,
                                 kAiWakeBit,
@@ -523,7 +517,7 @@ void xiaozhi_ai_task(void *)
             // 15-second retry backoff instead of keeping the failed session at
             // realtime power for the whole delay.
             release_realtime_network();
-            xiaozhi_snapshot_set(kXiaozhiAiWaitingForWifi, kWifiStatus, "连接失败，正在重试");
+            xiaozhi_snapshot_set(kXiaozhiAiWaitingForWifi, tr(Str::XzWifiStatus), tr(Str::XzConnectRetry));
             xEventGroupWaitBits(s_events, kAiWakeBit, pdTRUE, pdFALSE, pdMS_TO_TICKS(kActivationRetryMs));
             continue;
         }
@@ -547,7 +541,7 @@ void xiaozhi_ai_task(void *)
             // protocol I/O cannot create a competing I2S or Wi-Fi stack.
             if (!xiaozhi_power_session_set_idle(false)) {
                 stop_voice_session();
-                xiaozhi_snapshot_set(kXiaozhiAiError, kErrorStatus, "系统繁忙，稍后重试");
+                xiaozhi_snapshot_set(kXiaozhiAiError, tr(Str::XzErrorStatus), tr(Str::XzBusyRetry));
                 continue;
             }
             // 待唤醒阶段会释放 CPU MAX 锁。恢复实时模式后给 APB/I2S/PA
@@ -557,10 +551,10 @@ void xiaozhi_ai_task(void *)
             if (!play_xiaozhi_wake_feedback()) {
                 ESP_LOGW(TAG, "Xiaozhi wake feedback failed; rebuilding voice session");
                 stop_voice_session();
-                xiaozhi_snapshot_set(kXiaozhiAiError, kErrorStatus, "音频状态异常，正在重试");
+                xiaozhi_snapshot_set(kXiaozhiAiError, tr(Str::XzErrorStatus), tr(Str::XzAudioRetry));
                 continue;
             }
-            xiaozhi_snapshot_set(kXiaozhiAiListening, "已唤醒", "正在连接语音会话");
+            xiaozhi_snapshot_set(kXiaozhiAiListening, tr(Str::XzAwake), tr(Str::XzConnectingSession));
             bool conversation_ok = run_voice_conversation();
             bool weather_city_pending = weather_city_mcp_save_pending();
             if (xiaozhi_mcp_volume_save_pending() ||
@@ -581,18 +575,18 @@ void xiaozhi_ai_task(void *)
                     // forecast and air quality. Run it only after WebSocket,
                     // Opus, AEC and Codec resources have been released.
                     xiaozhi_snapshot_set(kXiaozhiAiActivating,
-                                         "天气城市已保存",
-                                         "正在后台更新全部天气");
+                                         tr(Str::XzCitySaved),
+                                         tr(Str::XzUpdatingWeather));
                     release_realtime_network();
                     (void)wait_for_mcp_weather_refresh();
                 }
             }
             if (!conversation_ok) {
                 stop_voice_session();
-                xiaozhi_snapshot_set(kXiaozhiAiError, kErrorStatus, "语音会话中断，稍后重试");
+                xiaozhi_snapshot_set(kXiaozhiAiError, tr(Str::XzErrorStatus), tr(Str::XzSessionLost));
             } else if ((xEventGroupGetBits(s_events) & kAiPageActiveBit) != 0 &&
                        !s_pomodoro_audio_suspended.load(std::memory_order_acquire)) {
-                xiaozhi_snapshot_set(kXiaozhiAiReady, kReadyStatus, kBoundDetail);
+                xiaozhi_snapshot_set(kXiaozhiAiReady, tr(Str::XzReadyStatus), tr(Str::XzBoundDetail));
                 xiaozhi_power_session_set_idle(true);
             }
         }
@@ -635,6 +629,7 @@ void xiaozhi_ai_init()
         return;
     }
     xiaozhi_voice_set_event_callback(notify_ai_voice_event);
+    xiaozhi_mcp_enable_dashboard_tools(true);
 }
 
 void xiaozhi_ai_set_page_active(bool active)
@@ -688,7 +683,7 @@ void xiaozhi_ai_set_page_active(bool active)
         s_task_exited.store(true);
         s_task_handle = nullptr;
         xEventGroupClearBits(s_events, kAiWakeBit);
-        xiaozhi_snapshot_set(kXiaozhiAiError, kErrorStatus, "小智任务启动失败");
+        xiaozhi_snapshot_set(kXiaozhiAiError, tr(Str::XzErrorStatus), tr(Str::XzTaskStartFail));
         return;
     }
     s_task_start_retry.reset();

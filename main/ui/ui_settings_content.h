@@ -17,6 +17,7 @@ struct SettingsSecondaryStateSnapshot {
     bool alarm_enabled;
     uint8_t alarm_enabled_count;
     bool xiaozhi_auto_return_enabled;
+    bool news_enabled;
 };
 
 bool settings_secondary_index_valid(int index);

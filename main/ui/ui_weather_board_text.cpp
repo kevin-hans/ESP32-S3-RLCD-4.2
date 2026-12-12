@@ -1,5 +1,6 @@
 // 实现天气看板不依赖 LVGL 的日期、温度范围和预警文本格式化。
 #include "ui_weather_board_text.h"
+#include "i18n.h"
 
 #include "app_constexpr.h"
 #include "app_time_constants.h"
@@ -13,21 +14,15 @@ namespace {
 constexpr const char *kForecastDateFormat = "%d-%d-%d";
 constexpr int kForecastDateFieldCount = 3;
 constexpr int kWeatherBoardWeekdayCount = 7;
-constexpr const char *kWeatherBoardWeekdayNames[kWeatherBoardWeekdayCount] = {
-    "周日", "周一", "周二", "周三", "周四", "周五", "周六",
+constexpr Str kWeatherBoardWeekdayNames[kWeatherBoardWeekdayCount] = {
+    Str::WeekdayMid0, Str::WeekdayMid1, Str::WeekdayMid2, Str::WeekdayMid3,
+    Str::WeekdayMid4, Str::WeekdayMid5, Str::WeekdayMid6,
 };
-constexpr const char *kForecastShortDateFormat = "%d日";
 constexpr const char *kForecastDateLineFormat = "%s\n%s";
 constexpr const char *kForecastTempRangeFormat = "%s/%s";
-constexpr const char *kWeatherBoardTodayRangeFormat = "今日 %s/%sC";
-constexpr const char *kWeatherBoardAlertPrefix = "预警 ";
 constexpr const char *kWeatherBoardAlertSeparator = " / ";
 constexpr const char *kWeatherBoardTimePlaceholder = "--:--";
 constexpr const char *kWeatherBoardAirFormat = "AQI %s %s";
-constexpr const char *kWeatherBoardHumidityFormat = "湿度 %s%%";
-constexpr const char *kWeatherBoardWindFormat = "%s %s级";
-constexpr const char *kWeatherBoardSunriseFormat = "日出 %s";
-constexpr const char *kWeatherBoardSunsetFormat = "日落 %s";
 constexpr int kWeatherBoardMaxAlertTitles = 3;
 constexpr size_t kForecastShortDateSize = 8;
 
@@ -67,7 +62,7 @@ const char *weekday_name_from_date(const char *date)
     if (tm_value.tm_wday < 0 || tm_value.tm_wday >= kWeatherBoardWeekdayCount) {
         return kWeatherBoardDash;
     }
-    return kWeatherBoardWeekdayNames[tm_value.tm_wday];
+    return tr(kWeatherBoardWeekdayNames[tm_value.tm_wday]);
 }
 
 void format_short_date(const char *date, char *out, size_t out_len)
@@ -85,7 +80,7 @@ void format_short_date(const char *date, char *out, size_t out_len)
     ui_text::format_or_fallback(out,
                                 out_len,
                                 kWeatherBoardShortDatePlaceholder,
-                                kForecastShortDateFormat,
+                                tr(Str::BoardShortDateFmt),
                                 day);
 }
 } // namespace
@@ -102,8 +97,8 @@ void format_today_range(const WeatherForecastDay &day, char *out, size_t out_len
     }
     ui_text::format_or_fallback(out,
                                 out_len,
-                                kWeatherBoardTodayRangePlaceholder,
-                                kWeatherBoardTodayRangeFormat,
+                                tr(Str::BoardTodayRangePh),
+                                tr(Str::BoardTodayRangeFmt),
                                 text_or_dash(day.temp_min),
                                 text_or_dash(day.temp_max));
 }
@@ -144,10 +139,10 @@ void format_weather_board_alert_line(const WeatherAlertData &alert,
         return;
     }
     if (!alert.active || alert.count <= 0 || !alert.titles[0][0]) {
-        strlcpy(out, kWeatherBoardAlertPlaceholder, out_len);
+        strlcpy(out, tr(Str::BoardAlertPh), out_len);
         return;
     }
-    strlcpy(out, kWeatherBoardAlertPrefix, out_len);
+    strlcpy(out, tr(Str::BoardAlertPrefix), out_len);
     for (int i = 0; i < alert.count && i < kWeatherBoardMaxAlertTitles; ++i) {
         if (i > 0) {
             strlcat(out, kWeatherBoardAlertSeparator, out_len);
@@ -180,8 +175,8 @@ void format_weather_board_humidity_line(const WeatherData &weather,
                                : text_or_dash(weather.humidity);
     ui_text::format_or_fallback(out,
                                 out_len,
-                                kWeatherBoardHumidityPlaceholder,
-                                kWeatherBoardHumidityFormat,
+                                tr(Str::BoardHumidityPh),
+                                tr(Str::BoardHumidityFmt),
                                 humidity);
 }
 
@@ -191,8 +186,8 @@ void format_weather_board_wind_line(const WeatherForecastDay *today,
 {
     ui_text::format_or_fallback(out,
                                 out_len,
-                                kWeatherBoardWindPlaceholder,
-                                kWeatherBoardWindFormat,
+                                tr(Str::BoardWindPh),
+                                tr(Str::BoardWindFmt),
                                 today ? text_or_dash(today->wind_dir) : kWeatherBoardDash,
                                 today ? text_or_dash(today->wind_scale) : kWeatherBoardDash);
 }
@@ -203,8 +198,8 @@ void format_weather_board_sunrise_line(const WeatherForecastDay *today,
 {
     ui_text::format_or_fallback(out,
                                 out_len,
-                                kWeatherBoardSunrisePlaceholder,
-                                kWeatherBoardSunriseFormat,
+                                tr(Str::BoardSunrisePh),
+                                tr(Str::BoardSunriseFmt),
                                 today && today->sunrise[0]
                                     ? today->sunrise
                                     : kWeatherBoardTimePlaceholder);
@@ -216,8 +211,8 @@ void format_weather_board_sunset_line(const WeatherForecastDay *today,
 {
     ui_text::format_or_fallback(out,
                                 out_len,
-                                kWeatherBoardSunsetPlaceholder,
-                                kWeatherBoardSunsetFormat,
+                                tr(Str::BoardSunsetPh),
+                                tr(Str::BoardSunsetFmt),
                                 today && today->sunset[0]
                                     ? today->sunset
                                     : kWeatherBoardTimePlaceholder);
@@ -227,5 +222,5 @@ const char *weather_board_advice_text(const WeatherForecastData &forecast)
 {
     return forecast.ready && forecast.advice[0]
                ? forecast.advice
-               : kWeatherBoardAdvicePlaceholder;
+               : tr(Str::BoardAdvicePh);
 }

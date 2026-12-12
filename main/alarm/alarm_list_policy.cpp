@@ -1,5 +1,6 @@
 // 实现多闹钟列表维护、到点判断和下次等待计算；全部是无硬件依赖的纯函数。
 #include "alarm_list_policy.h"
+#include "i18n.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -11,7 +12,10 @@ constexpr int64_t kMsPerMinute = 60LL * 1000;
 constexpr int64_t kMsPerDay = 24LL * 60 * kMsPerMinute;
 // 一周内最远的下一次触发是 7 天后的同一星期。
 constexpr int kLookAheadDays = 7;
-constexpr const char *kWeekdayChars[kDaysPerWeek] = {"日", "一", "二", "三", "四", "五", "六"};
+constexpr Str kWeekdayChars[kDaysPerWeek] = {
+    Str::WeekdayShort0, Str::WeekdayShort1, Str::WeekdayShort2, Str::WeekdayShort3,
+    Str::WeekdayShort4, Str::WeekdayShort5, Str::WeekdayShort6,
+};
 
 // Howard Hinnant 的 days_from_civil：公历日期转自 1970-01-01 起的天数。
 int32_t days_from_civil(int year, unsigned month, unsigned day)
@@ -231,18 +235,18 @@ void alarm_repeat_text(uint8_t mask, char *out, size_t out_len)
     out[0] = '\0';
     size_t used = 0;
     if (mask == kAlarmWeekdayOnce) {
-        append_whole(out, out_len, &used, "单次");
+        append_whole(out, out_len, &used, tr(Str::AlarmRepeatOnce));
     } else if (mask == kAlarmWeekdayAll) {
-        append_whole(out, out_len, &used, "每天");
+        append_whole(out, out_len, &used, tr(Str::AlarmRepeatDaily));
     } else if (mask == kAlarmWeekdayWorkdays) {
-        append_whole(out, out_len, &used, "工作日");
+        append_whole(out, out_len, &used, tr(Str::AlarmRepeatWorkdays));
     } else if (mask == kAlarmWeekdayWeekend) {
-        append_whole(out, out_len, &used, "周末");
-    } else if (append_whole(out, out_len, &used, "周")) {
+        append_whole(out, out_len, &used, tr(Str::AlarmRepeatWeekend));
+    } else if (append_whole(out, out_len, &used, tr(Str::AlarmRepeatWeekPrefix))) {
         // 习惯顺序：周一到周日，所以日(0)放最后。
         for (int step = 1; step <= kDaysPerWeek; ++step) {
             const int day = step % kDaysPerWeek;
-            if ((mask & (1U << day)) != 0 && !append_whole(out, out_len, &used, kWeekdayChars[day])) {
+            if ((mask & (1U << day)) != 0 && !append_whole(out, out_len, &used, tr(kWeekdayChars[day]))) {
                 break;
             }
         }

@@ -1,6 +1,7 @@
 // 集中编码并构建 QWeather 城市、预警、实时、预报和空气质量 URL。
 #include "qweather_url.h"
 
+#include "app_language.h"
 #include "app_text_format.h"
 #include "network_credentials_state.h"
 #include "network_url.h"
@@ -10,16 +11,22 @@
 
 namespace {
 constexpr const char *kCityLookupUrlFormat =
-    "https://%s/geo/v2/city/lookup?location=%s&number=1&lang=zh";
+    "https://%s/geo/v2/city/lookup?location=%s&number=1&lang=%s";
 constexpr const char *kAlertUrlFormat =
-    "https://%s/weatheralert/v1/current/%s/%s?lang=zh&localTime=true";
+    "https://%s/weatheralert/v1/current/%s/%s?lang=%s&localTime=true";
 constexpr const char *kNowUrlFormat =
-    "https://%s/v7/weather/now?location=%s&lang=zh&unit=m";
+    "https://%s/v7/weather/now?location=%s&lang=%s&unit=m";
 constexpr const char *kDailyUrlFormat =
-    "https://%s/v7/weather/%dd?location=%s&lang=zh&unit=m";
+    "https://%s/v7/weather/%dd?location=%s&lang=%s&unit=m";
 constexpr const char *kAirUrlFormat =
-    "https://%s/v7/air/now?location=%s&lang=zh";
+    "https://%s/v7/air/now?location=%s&lang=%s";
 constexpr size_t kMaximumFormattedIntSize = 12;
+
+// 请求时按当前界面语言取 lang 参数，让天气描述和预警文字与界面语言一致。
+const char *request_lang()
+{
+    return language_api_code(language_get());
+}
 
 // Runtime host buffer: filled per call from network_credentials_state.
 // HTTP QWeather calls are serialized under NetworkHttpTransactionGuard, so a
@@ -84,7 +91,7 @@ QweatherUrlStatus build_city_url(char *out,
     if (status != kQweatherUrlOk) {
         return status;
     }
-    return format_url(out, out_len, format, qweather_api_host(), encoded_location);
+    return format_url(out, out_len, format, qweather_api_host(), encoded_location, request_lang());
 }
 
 static_assert(kQweatherEncodedLocationSize > 1,
@@ -117,7 +124,12 @@ QweatherUrlStatus build_qweather_city_lookup_url(char *out,
     if (status != kQweatherUrlOk) {
         return status;
     }
-    return format_url(out, out_len, kCityLookupUrlFormat, qweather_geo_api_host(), encoded_location);
+    return format_url(out,
+                      out_len,
+                      kCityLookupUrlFormat,
+                      qweather_geo_api_host(),
+                      encoded_location,
+                      request_lang());
 }
 
 QweatherUrlStatus build_qweather_alert_url(char *out,
@@ -133,7 +145,8 @@ QweatherUrlStatus build_qweather_alert_url(char *out,
                       kAlertUrlFormat,
                       qweather_api_host(),
                       latitude,
-                      longitude);
+                      longitude,
+                      request_lang());
 }
 
 QweatherUrlStatus build_qweather_now_url(char *out, size_t out_len, const char *city_id)
@@ -158,7 +171,8 @@ QweatherUrlStatus build_qweather_daily_url(char *out,
                       kDailyUrlFormat,
                       qweather_api_host(),
                       days,
-                      encoded_location);
+                      encoded_location,
+                      request_lang());
 }
 
 QweatherUrlStatus build_qweather_air_url(char *out, size_t out_len, const char *city_id)

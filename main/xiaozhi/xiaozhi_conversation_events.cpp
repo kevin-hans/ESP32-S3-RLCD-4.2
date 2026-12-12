@@ -1,5 +1,6 @@
 // 应用小智 STT、TTS 和情绪事件，集中维护字幕与播放尾帧状态。
 #include "xiaozhi_conversation_events.h"
+#include "i18n.h"
 
 #include "app_tick_time.h"
 #include "xiaozhi_conversation_policy.h"
@@ -18,7 +19,6 @@ namespace {
 constexpr uint32_t kExitReplyTimeoutMs = 15000;
 constexpr uint32_t kUserSubtitleMinVisibleMs = 2200;
 constexpr const char *kTag = "WeatherClock";
-constexpr const char *kSpeakingStatus = "小智正在说话";
 
 void handle_incoming_tts_start(xiaozhi_websocket::WebsocketSession &session)
 {
@@ -38,11 +38,11 @@ void handle_incoming_tts_start(xiaozhi_websocket::WebsocketSession &session)
     ESP_LOGI(kTag, "Xiaozhi TTS started");
     if (user_subtitle_hold_active(&session)) {
         xiaozhi_snapshot_set_status_preserving_detail(kXiaozhiAiSpeaking,
-                                                      kSpeakingStatus);
+                                                      tr(Str::XzSpeaking));
     } else {
         xiaozhi_snapshot_set(kXiaozhiAiSpeaking,
-                             kSpeakingStatus,
-                             "直接说话即可打断");
+                             tr(Str::XzSpeaking),
+                             tr(Str::XzInterruptHint));
     }
 }
 
@@ -100,7 +100,7 @@ void handle_incoming_tts_sentence_start(xiaozhi_websocket::WebsocketSession &ses
                 text,
                 sizeof(session.pending_assistant_text));
     } else {
-        xiaozhi_snapshot_set(kXiaozhiAiSpeaking, kSpeakingStatus, text);
+        xiaozhi_snapshot_set(kXiaozhiAiSpeaking, tr(Str::XzSpeaking), text);
     }
 }
 
@@ -119,7 +119,7 @@ void handle_incoming_stt(xiaozhi_websocket::WebsocketSession &session,
     session.turn_assistant_text_received = false;
     session.turn_assistant_audio_received = false;
     session.empty_reply_continuation_pending = false;
-    xiaozhi_snapshot_set(kXiaozhiAiListening, "正在对话", text);
+    xiaozhi_snapshot_set(kXiaozhiAiListening, tr(Str::XzTalking), text);
     if (xiaozhi_user_requested_exit(text)) {
         session.exit_after_reply_requested = true;
         session.exit_reply_started = false;
@@ -171,7 +171,7 @@ void publish_pending_assistant_text(xiaozhi_websocket::WebsocketSession *session
     char text[sizeof(session->pending_assistant_text)] = {};
     strlcpy(text, session->pending_assistant_text, sizeof(text));
     session->pending_assistant_text[0] = '\0';
-    xiaozhi_snapshot_set(kXiaozhiAiSpeaking, kSpeakingStatus, text);
+    xiaozhi_snapshot_set(kXiaozhiAiSpeaking, tr(Str::XzSpeaking), text);
 }
 
 void update_incoming_text(xiaozhi_websocket::WebsocketSession *session,

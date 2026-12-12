@@ -11,6 +11,7 @@
 #include "ui_clock.h"
 #include "ui_clock_header_objects.h"
 #include "ui_clock_surface_objects.h"
+#include "ui_dashboard.h"
 #include "ui_flip_clock.h"
 #include "ui_setup_status.h"
 #include "ui_status_refresh_policy.h"
@@ -70,6 +71,9 @@ lv_obj_t *build_work_page_root(int page)
         break;
     case kWorkPageXiaozhiAI:
         build_xiaozhi_page();
+        break;
+    case kWorkPageInfo:
+        build_info_page();
         break;
     default:
         return work_page_root(kFallbackWorkPage);
@@ -246,14 +250,19 @@ void apply_clock_mode_visibility(bool setup_active, bool low_battery_mode)
     const ClockHeaderObjectRefs &header = clock_header_object_refs();
     const ClockSurfaceObjectRefs &surface = clock_surface_object_refs();
     const bool low = low_battery_mode;
-    set_obj_visible(surface.second_canvas, !low && !setup_active);
-    set_work_page_day_progress_visible(kWorkPageWeatherClock, !low);
-    set_obj_visible(surface.second_progress_canvas, !low && !setup_active);
-    set_obj_visible(surface.low_battery_icon_canvas, low);
-    set_lower_panel_visible(!setup_active && !low);
+    // 信息看板接管整页时，旧版时间/秒/天气面板/分隔线保持隐藏；配网时只放出页眉时间和日期。
+    const bool dash = dashboard_active();
+    dashboard_set_visible(!setup_active);
+    set_obj_visible(surface.time_canvas, !dash || setup_active);
+    set_obj_visible(header.date_label, !dash || setup_active);
+    set_obj_visible(surface.second_canvas, !dash && !low && !setup_active);
+    set_work_page_day_progress_visible(kWorkPageWeatherClock, !low && !dash);
+    set_obj_visible(surface.second_progress_canvas, !dash && !low && !setup_active);
+    set_obj_visible(surface.low_battery_icon_canvas, low && !dash);
+    set_lower_panel_visible(!setup_active && !low && !dash);
     set_setup_status_panel_visible(setup_active && !low);
-    set_obj_visible(surface.panel_separator_a, !setup_active || low);
-    set_obj_visible(surface.panel_separator_b, !setup_active || low);
+    set_obj_visible(surface.panel_separator_a, (!setup_active || low) && !dash);
+    set_obj_visible(surface.panel_separator_b, (!setup_active || low) && !dash);
     if (low || setup_active) {
         set_obj_visible(header.alert_pill, false);
         set_obj_visible(header.chime_status_icon_canvas, false);
@@ -271,6 +280,7 @@ void update_alert_pill(bool show,
     const ClockHeaderObjectRefs &header = clock_header_object_refs();
     char title[kWeatherAlertTitleLen] = {};
     bool visible = show &&
+                   !kDashboardShowsAlerts &&
                    !low_battery_mode &&
                    !setup_active &&
                    get_weather_alert_title_snapshot(alert_index,

@@ -14,6 +14,7 @@ struct ActiveWorkPageState {
     bool gallery = false;
     bool calendar = false;
     bool weather_board = false;
+    bool info = false;
     bool flip_clock = false;
     bool xiaozhi = false;
     bool weather_clock = false;

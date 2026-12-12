@@ -1,5 +1,6 @@
 // 实现 SDL 工作页预览共用的日期、电池和状态图标栏。
 #include "sdl_preview_work_status.h"
+#include "i18n.h"
 
 #include <stdio.h>
 
@@ -11,16 +12,14 @@ namespace {
 
 constexpr int kTmYearOffset = 1900;
 constexpr int kTmMonthOffset = 1;
-const char *const kWeekDaysFull[] = {
-    "星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六",
-};
+constexpr int kWeekDayCount = 7;
 
 const char *weekday_full(int weekday)
 {
-    if (weekday < 0 || weekday >= static_cast<int>(sizeof(kWeekDaysFull) / sizeof(kWeekDaysFull[0]))) {
+    if (weekday < 0 || weekday >= kWeekDayCount) {
         return "--";
     }
-    return kWeekDaysFull[weekday];
+    return tr(static_cast<Str>(static_cast<int>(Str::WeekdayLong0) + weekday));
 }
 
 void set_obj_visible(lv_obj_t *obj, bool visible)
@@ -85,7 +84,7 @@ void Bar::build(lv_obj_t *screen,
                                                    15,
                                                    182,
                                                    26,
-                                                   "----/--/-- / 星期-");
+                                                   tr(Str::DatePlaceholder));
     lv_obj_set_style_text_align(date_label_, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
     build_battery(screen);
     update_battery(battery_percent);

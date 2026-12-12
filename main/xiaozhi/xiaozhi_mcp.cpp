@@ -1,6 +1,7 @@
 // 实现小智 WebSocket 上的轻量 MCP JSON-RPC 工具服务。
 #include "xiaozhi_mcp.h"
 #include "xiaozhi_mcp_arguments.h"
+#include "xiaozhi_mcp_dashboard.h"
 #include "xiaozhi_mcp_json.h"
 #include "xiaozhi_mcp_request_parser.h"
 #include "xiaozhi_mcp_schema.h"
@@ -18,6 +19,7 @@
 #endif
 
 #include <atomic>
+#include <stdint.h>
 #include <memory>
 #include <new>
 #include <cstdio>
@@ -63,6 +65,62 @@ XiaozhiMcpTargetHandler s_countdown_cancel_handler = nullptr;
 XiaozhiMcpCountdownHandler s_countdown_handler = nullptr;
 XiaozhiMcpPomodoroHandler s_pomodoro_handler = nullptr;
 XiaozhiMcpWeatherCityHandler s_weather_city_handler = nullptr;
+bool s_dashboard_tools_enabled = false;
+
+// 整包回复要放进 4KB 缓冲（含 session_id 等外壳约 150 字节）。工具列表放不下时按 MCP 的
+// cursor/nextCursor 分页：cursor 是下一页第一个工具的序号。
+constexpr size_t kToolsListPageBudget = 3500;
+
+int tools_list_cursor(const cJSON *params)
+{
+    const cJSON *cursor = cJSON_IsObject(params) ? cJSON_GetObjectItemCaseSensitive(params, "cursor") : nullptr;
+    if (!cJSON_IsString(cursor) || !cursor->valuestring) {
+        return 0;
+    }
+    int value = 0;
+    for (const char *p = cursor->valuestring; *p >= '0' && *p <= '9' && value < 1000; ++p) {
+        value = value * 10 + (*p - '0');
+    }
+    return value;
+}
+
+size_t printed_size(const cJSON *item)
+{
+    char *text = cJSON_PrintUnformatted(item);
+    if (!text) {
+        return SIZE_MAX;
+    }
+    const size_t size = strlen(text);
+    cJSON_free(text);
+    return size;
+}
+
+void paginate_tools_list(cJSON *result, const cJSON *params)
+{
+    cJSON *tools = result ? cJSON_GetObjectItemCaseSensitive(result, "tools") : nullptr;
+    if (!cJSON_IsArray(tools)) {
+        return;
+    }
+    const int total = cJSON_GetArraySize(tools);
+    int start = tools_list_cursor(params);
+    if (start > total) {
+        start = total;
+    }
+    for (int i = 0; i < start; ++i) {
+        cJSON_DeleteItemFromArray(tools, 0);
+    }
+    int kept = total - start;
+    // 总长度已经放得下就整包返回（和分页前的行为一致）。
+    while (kept > 1 && printed_size(result) > kToolsListPageBudget) {
+        cJSON_DeleteItemFromArray(tools, kept - 1);
+        --kept;
+    }
+    if (start + kept < total) {
+        char next[12];
+        snprintf(next, sizeof(next), "%d", start + kept);
+        (void)add_string(result, "nextCursor", next);
+    }
+}
 
 cJSON *create_tool_content(const char *text, bool is_error)
 {
@@ -343,6 +401,22 @@ cJSON *create_tool_call_result(const cJSON *params,
         }
         return result;
     }
+    if (xiaozhi_mcp_dashboard::is_tool(name->valuestring)) {
+        // 看板工具：待办/倒数日/便签/喝水/设置。结果文本较长（列表），放堆上。
+        std::unique_ptr<char[]> text(new (std::nothrow) char[kListResultTextLen]());
+        if (!text) {
+            return nullptr;
+        }
+        bool invalid = false;
+        const bool ok =
+            xiaozhi_mcp_dashboard::call(name->valuestring, arguments, text.get(), kListResultTextLen, &invalid);
+        if (invalid) {
+            *error_code = kJsonRpcInvalidParams;
+            *error_message = "Invalid dashboard tool parameters";
+            return nullptr;
+        }
+        return create_tool_content(text.get(), !ok);
+    }
     *error_code = kJsonRpcMethodNotFound;
     *error_message = "Unknown tool";
     return nullptr;
@@ -469,7 +543,9 @@ XiaozhiMcpMessageResult xiaozhi_mcp_handle_message(const char *message,
         available.countdown_cancel = s_countdown_cancel_handler != nullptr;
         available.pomodoro = s_pomodoro_handler != nullptr;
         available.weather_city = s_weather_city_handler != nullptr;
+        available.dashboard = s_dashboard_tools_enabled;
         result = xiaozhi_mcp_schema::create_tools_list_result(available);
+        paginate_tools_list(result, params);
     } else if (strcmp(method, kMcpToolsCallMethod) == 0) {
         result = create_tool_call_result(params,
                                          allow_alarm_disable,
@@ -544,6 +620,11 @@ void xiaozhi_mcp_register_countdown_handler(XiaozhiMcpCountdownHandler handler)
 void xiaozhi_mcp_register_pomodoro_handler(XiaozhiMcpPomodoroHandler handler)
 {
     s_pomodoro_handler = handler;
+}
+
+void xiaozhi_mcp_enable_dashboard_tools(bool enabled)
+{
+    s_dashboard_tools_enabled = enabled;
 }
 
 void xiaozhi_mcp_register_weather_city_handler(XiaozhiMcpWeatherCityHandler handler)

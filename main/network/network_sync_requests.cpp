@@ -1,5 +1,6 @@
 // 统一网络同步请求快照、用户反馈和事件位清理顺序。
 #include "network_sync_requests.h"
+#include "i18n.h"
 
 #include "app_event_group.h"
 #include "network_config_internal.h"
@@ -30,25 +31,6 @@ static_assert((kNetworkRequestClearBits & kOtaCheckBit) != 0 &&
               "network request clear bits must include OTA request bits");
 static_assert((kNetworkRequestClearBits & kNetworkStateChangedBit) == 0,
               "network runtime state notification is not a sync request");
-constexpr const char *kNetworkStatusOfflineModeEnabled = "离线模式已开启";
-constexpr const char *kNetworkStatusWifiNotConfigured = "未配置 WiFi";
-constexpr const char *kNetworkDiagLocalIpPlaceholder = "本地IP: --";
-constexpr const char *kNetworkDiagPublicIpPlaceholder = "公网IP: --";
-constexpr const char *kNetworkDiagIpLocationWifiNotConfigured = "IP定位: WiFi未配置";
-constexpr const char *kNetworkDiagDnsUnchecked = "DNS: 未检测";
-constexpr const char *kNetworkDiagWeatherUnchecked = "天气: 未检测";
-constexpr const char *kNetworkDiagNtpUnchecked = "NTP: 未检测";
-constexpr const char *kNetworkDiagSayingUnchecked = "一言: 未检测";
-constexpr const char *kNetworkDiagInternetUnchecked = "公网: 未检测";
-constexpr const char *kNetworkDiagOtaSourceUnchecked = "OTA源: 未检测";
-constexpr const char *kNetworkSyncTimeComplete = "时间同步完成";
-constexpr const char *kNetworkSyncWeatherComplete = "天气同步完成";
-constexpr const char *kNetworkSyncSayingComplete = "一言更新完成";
-constexpr const char *kNetworkSyncNetworkDiagComplete = "网络检测完成";
-constexpr const char *kNetworkSyncTimeFailed = "时间同步失败";
-constexpr const char *kNetworkSyncWeatherFailed = "天气同步失败";
-constexpr const char *kNetworkSyncSayingFailed = "一言更新失败";
-constexpr const char *kNetworkSyncLowBatterySkipped = "电量低，已跳过";
 
 void finish_requested_settings_sync(bool requested,
                                     SettingsSyncOp op,
@@ -160,15 +142,15 @@ void finish_settings_sync_and_clear_bit(SettingsSyncOp op,
 
 void set_network_diag_unavailable(const char *ip_location_text)
 {
-    network_diag_set_line(kNetworkDiagLocalIpLine, kNetworkDiagLocalIpPlaceholder);
-    network_diag_set_line(kNetworkDiagPublicIpLine, kNetworkDiagPublicIpPlaceholder);
+    network_diag_set_line(kNetworkDiagLocalIpLine, tr(Str::NetDiagLocalIpPh));
+    network_diag_set_line(kNetworkDiagPublicIpLine, tr(Str::NetDiagPublicIpPh));
     network_diag_set_line(kNetworkDiagIpLocationLine, ip_location_text);
-    network_diag_set_line(kNetworkDiagDnsLine, kNetworkDiagDnsUnchecked);
-    network_diag_set_line(kNetworkDiagWeatherLine, kNetworkDiagWeatherUnchecked);
-    network_diag_set_line(kNetworkDiagNtpLine, kNetworkDiagNtpUnchecked);
-    network_diag_set_line(kNetworkDiagSayingLine, kNetworkDiagSayingUnchecked);
-    network_diag_set_line(kNetworkDiagInternetLine, kNetworkDiagInternetUnchecked);
-    network_diag_set_line(kNetworkDiagOtaLine, kNetworkDiagOtaSourceUnchecked);
+    network_diag_set_line(kNetworkDiagDnsLine, tr(Str::NetDiagDnsUnchecked));
+    network_diag_set_line(kNetworkDiagWeatherLine, tr(Str::NetDiagWeatherUnchecked));
+    network_diag_set_line(kNetworkDiagNtpLine, tr(Str::NetDiagNtpUnchecked));
+    network_diag_set_line(kNetworkDiagSayingLine, tr(Str::NetDiagSayingUnchecked));
+    network_diag_set_line(kNetworkDiagInternetLine, tr(Str::NetDiagInternetUnchecked));
+    network_diag_set_line(kNetworkDiagOtaLine, tr(Str::NetDiagOtaUnchecked));
 }
 
 void finish_offline_network_requests(const NetworkSyncRequestSnapshot &requests)
@@ -176,28 +158,28 @@ void finish_offline_network_requests(const NetworkSyncRequestSnapshot &requests)
     if (wifi_radio_on_load() && !setup_portal_active_load()) {
         stop_wifi_radio(true);
     }
-    finish_requested_manual_syncs(requests, kNetworkStatusOfflineModeEnabled, false);
+    finish_requested_manual_syncs(requests, tr(Str::NetStatusOfflineMode), false);
     if (requests.diagnostics) {
         network_diag_begin();
         for (int i = 0; i < kNetworkDiagLineCount; ++i) {
-            network_diag_set_line(i, kNetworkStatusOfflineModeEnabled);
+            network_diag_set_line(i, tr(Str::NetStatusOfflineMode));
         }
         network_diag_finish();
-        finish_settings_sync(kSettingsSyncNetworkDiag, kNetworkStatusOfflineModeEnabled);
+        finish_settings_sync(kSettingsSyncNetworkDiag, tr(Str::NetStatusOfflineMode));
     }
     clear_network_request_bits();
 }
 
 void finish_unconfigured_network_requests(const NetworkSyncRequestSnapshot &requests)
 {
-    finish_requested_manual_syncs(requests, kNetworkStatusWifiNotConfigured, true);
+    finish_requested_manual_syncs(requests, tr(Str::NetStatusWifiNotConfigured), true);
     clear_requested_visible_syncs(requests);
     if (requests.provisioning) {
         app_event_group_clear_bits(kProvisioningSyncBit);
     }
     if (requests.diagnostics) {
         network_diag_begin();
-        set_network_diag_unavailable(kNetworkDiagIpLocationWifiNotConfigured);
+        set_network_diag_unavailable(tr(Str::NetDiagIpLocNoWifi));
         network_diag_finish();
         finish_network_diagnostics_sync();
     }
@@ -210,12 +192,12 @@ void finish_low_battery_network_requests(const NetworkSyncRequestSnapshot &reque
     }
     finish_requested_settings_sync(requests.manual_weather,
                                    kSettingsSyncWeather,
-                                   kNetworkSyncLowBatterySkipped,
+                                   tr(Str::NetSyncLowBattery),
                                    kManualWeatherSyncBit,
                                    true);
     finish_requested_settings_sync(requests.manual_saying,
                                    kSettingsSyncSaying,
-                                   kNetworkSyncLowBatterySkipped,
+                                   tr(Str::NetSyncLowBattery),
                                    kManualSayingSyncBit,
                                    true);
     clear_requested_visible_syncs(requests);
@@ -228,17 +210,17 @@ void finish_failed_sync_requests(const NetworkSyncRequestSnapshot &requests)
     }
     if (requests.manual_ntp) {
         finish_settings_sync_and_clear_bit(kSettingsSyncNtp,
-                                           kNetworkSyncTimeFailed,
+                                           tr(Str::NetSyncTimeFailed),
                                            kManualNtpSyncBit);
     }
     if (requests.manual_weather) {
         finish_settings_sync_and_clear_bit(kSettingsSyncWeather,
-                                           kNetworkSyncWeatherFailed,
+                                           tr(Str::NetSyncWeatherFailed),
                                            kManualWeatherSyncBit);
     }
     if (requests.manual_saying) {
         finish_settings_sync_and_clear_bit(kSettingsSyncSaying,
-                                           kNetworkSyncSayingFailed,
+                                           tr(Str::NetSyncSayingFailed),
                                            kManualSayingSyncBit);
     }
     clear_requested_visible_syncs(requests);
@@ -254,12 +236,12 @@ void finish_successful_sync_requests(const NetworkSyncRequestSnapshot &requests,
     }
     if (requests.manual_ntp) {
         finish_settings_sync_and_clear_bit(kSettingsSyncNtp,
-                                           ntp_ok ? kNetworkSyncTimeComplete : kNetworkSyncTimeFailed,
+                                           ntp_ok ? tr(Str::NetSyncTimeDone) : tr(Str::NetSyncTimeFailed),
                                            kManualNtpSyncBit);
     }
     if (requests.manual_weather) {
         finish_settings_sync_and_clear_bit(kSettingsSyncWeather,
-                                           weather_ok ? kNetworkSyncWeatherComplete : kNetworkSyncWeatherFailed,
+                                           weather_ok ? tr(Str::NetSyncWeatherDone) : tr(Str::NetSyncWeatherFailed),
                                            kManualWeatherSyncBit);
     }
     // Manual completion already wakes the settings UI through
@@ -272,7 +254,7 @@ void finish_successful_sync_requests(const NetworkSyncRequestSnapshot &requests,
     }
     if (requests.manual_saying) {
         finish_settings_sync_and_clear_bit(kSettingsSyncSaying,
-                                           saying_ok ? kNetworkSyncSayingComplete : kNetworkSyncSayingFailed,
+                                           saying_ok ? tr(Str::NetSyncSayingDone) : tr(Str::NetSyncSayingFailed),
                                            kManualSayingSyncBit);
     }
     // A successful saying publication wakes the UI in daily_saying.cpp.
@@ -286,6 +268,6 @@ void finish_successful_sync_requests(const NetworkSyncRequestSnapshot &requests,
 void finish_network_diagnostics_sync()
 {
     finish_settings_sync_and_clear_bit(kSettingsSyncNetworkDiag,
-                                       kNetworkSyncNetworkDiagComplete,
+                                       tr(Str::NetSyncDiagDone),
                                        kNetworkDiagBit);
 }

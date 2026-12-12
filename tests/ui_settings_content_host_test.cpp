@@ -1,6 +1,7 @@
 // 验证设置页四类二级菜单文案及安全索引边界。
 #include "ui_settings_content.h"
 
+#include "app_language.h"
 #include "manual_weather_city_state.h"
 #include "offline_mode_state.h"
 #include "ui_settings_confirmation_state.h"
@@ -83,7 +84,7 @@ int main()
     expect_text(items, kDisplaySettingsPageSwitchItem, "页面开关");
     expect_text(items, kDisplaySettingsOrderItem, "页面顺序");
     expect_text(items, kDisplaySettingsXiaozhiAutoReturnItem, "小智节能");
-    expect_text(items, kDisplaySettingsAlarmItem, "闹钟 --:--");
+    expect_text(items, kDisplaySettingsAlarmItem, "闹钟 --");
     expect_text(items, kDisplaySettingsGalleryRotationItem, "图片切换 24h");
 
     gallery_rotation_period_store(kGalleryRotation30Minutes);
@@ -95,13 +96,13 @@ int main()
     memset(items, 0, sizeof(items));
     populate_settings_secondary_items(kSettingsPrimaryDisplay, state, items);
     expect_text(items, kDisplaySettingsGalleryRotationItem, "图片切换 30m");
+    expect_text(items, kDisplaySettingsLanguageItem, "语言 中文");
 
     state.alarm_enabled = true;
-    state.alarm_hour = 6;
-    state.alarm_minute = 30;
+    state.alarm_enabled_count = 2;
     memset(items, 0, sizeof(items));
     populate_settings_secondary_items(kSettingsPrimaryDisplay, state, items);
-    expect_text(items, kDisplaySettingsAlarmItem, "闹钟 06:30");
+    expect_text(items, kDisplaySettingsAlarmItem, "闹钟 2");
 
     offline_mode_enabled_store(true);
     settings_confirmation_request(SettingsConfirmation::kFactoryReset);
@@ -112,6 +113,24 @@ int main()
     expect_text(items, kSystemSettingsFactoryResetItem, "确认恢复");
     expect_text(items, kSystemSettingsInfoItem, "关于本机");
     expect_text(items, kSystemSettingsOtaItem, "检查更新");
+
+    // 切到日语后，同一批菜单项取日语文案；格式化项的占位符照常工作。
+    language_set(Language::kJa);
+    memset(items, 0, sizeof(items));
+    populate_settings_secondary_items(kSettingsPrimarySystem, state, items);
+    expect_text(items, kSystemSettingsOfflineItem, "オフライン 入");
+    expect_text(items, kSystemSettingsNetworkDiagItem, "通信診断");
+    expect_text(items, kSystemSettingsFactoryResetItem, "初期化を確定");
+    expect_text(items, kSystemSettingsInfoItem, "本機について");
+    memset(items, 0, sizeof(items));
+    populate_settings_secondary_items(kSettingsPrimaryDisplay, state, items);
+    expect_text(items, kDisplaySettingsAlarmItem, "アラーム 2");
+    expect_text(items, kDisplaySettingsGalleryRotationItem, "画像切替 30m");
+    expect_text(items, kDisplaySettingsLanguageItem, "言語 日本語");
+    memset(items, 0, sizeof(items));
+    populate_settings_secondary_items(kSettingsPrimarySound, state, items);
+    expect_text(items, kSoundSettingsVolumeItem, "音量 60%");
+    language_set(Language::kZh);
 
     return 0;
 }

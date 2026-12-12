@@ -6,7 +6,10 @@
 
 #include "app_constexpr.h"
 #include "app_event_group.h"
+#include "app_language.h"
 #include "app_metadata.h"
+#include "device_settings_persistence.h"
+#include "i18n.h"
 #include "network_diagnostics_state.h"
 #include "network_form.h"
 #include "network_text.h"
@@ -41,8 +44,6 @@ constexpr const char *kPortalHttpStatusPayloadTooLarge = "413 Payload Too Large"
 constexpr const char *kPortalHttpStatusOk = "200 OK";
 constexpr const char *kPortalHttpStatusConflict = "409 Conflict";
 constexpr const char *kPortalHttpStatusNoContent = "204 No Content";
-constexpr const char *kPortalErrorMissingQuery = "缺少请求参数。";
-constexpr const char *kPortalErrorRequestTooLarge = "提交内容过长，请缩短自定义字段后重试。";
 constexpr const char *kPortalRootUri = "/";
 constexpr const char *kPortalSaveUri = "/save";
 constexpr const char *kPortalStatusUri = "/status";
@@ -105,6 +106,7 @@ static_assert(portal_http_routes_valid(), "portal HTTP routes must have URI and 
 #define PORTAL_HTTP_URI_REGISTER_FAILED_FORMAT "http uri register failed: %s"
 #define PORTAL_POST_BODY_TRUNCATED_FORMAT "setup POST body truncated content_len=%u buffer=%u"
 #define PORTAL_POST_BODY_RECEIVE_FAILED_FORMAT "setup POST body receive failed ret=%d received=%d expected=%u"
+#define PORTAL_LANGUAGE_SAVE_FAILED_LOG "setup language save failed; keeping it for this boot only"
 #define PORTAL_PROVISIONING_SYNC_EVENT_UNAVAILABLE_LOG "setup save skipped initial sync request: app events unavailable"
 
 bool request_provisioning_sync_after_save()
@@ -151,8 +153,25 @@ bool stop_http_server_handle()
     return true;
 }
 
+// 表单里的 lang 字段是用户在配网页上选的界面语言：变了就立即生效并保存。
+// 无法识别的值（缺失、乱码）一律忽略，保持设备原来的语言。
+void apply_portal_language_from_body(const char *body)
+{
+    char value[8] = {};
+    form_value(body, "lang", value, sizeof(value));
+    Language chosen = language_get();
+    if (!language_from_api_code(value, &chosen) || chosen == language_get()) {
+        return;
+    }
+    language_set(chosen);
+    if (!save_language_setting()) {
+        ESP_LOGW(TAG, "%s", PORTAL_LANGUAGE_SAVE_FAILED_LOG);
+    }
+}
+
 esp_err_t handle_setup_save(httpd_req_t *req, const char *body)
 {
+    apply_portal_language_from_body(body);
     wifi_portal_save_result_store(WifiPortalSaveResult::kNone);
     wifi_portal_save_feedback_seen_store(false);
     char ssid[kPortalSubmitSsidFieldSize] = {};
@@ -254,7 +273,7 @@ esp_err_t save_post_handler(httpd_req_t *req)
     if (err == ESP_ERR_INVALID_SIZE) {
         return send_portal_text_status(req,
                                        kPortalHttpStatusPayloadTooLarge,
-                                       kPortalErrorRequestTooLarge);
+                                       tr(Str::PortalErrTooLarge));
     }
     if (err != ESP_OK) {
         return err;
@@ -271,7 +290,7 @@ esp_err_t save_get_handler(httpd_req_t *req)
     if (httpd_req_get_url_query_str(req,
                                     s_portal_request_buffer,
                                     sizeof(s_portal_request_buffer)) != ESP_OK) {
-        return send_portal_text_status(req, kPortalHttpStatusBadRequest, kPortalErrorMissingQuery);
+        return send_portal_text_status(req, kPortalHttpStatusBadRequest, tr(Str::PortalErrMissingQuery));
     }
     return handle_setup_save(req, s_portal_request_buffer);
 }

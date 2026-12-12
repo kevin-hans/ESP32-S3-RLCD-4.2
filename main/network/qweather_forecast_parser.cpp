@@ -1,6 +1,7 @@
 // 解析 QWeather 每日预报字段并生成本地天气建议。
 #include "qweather_forecast_parser.h"
 
+#include "i18n.h"
 #include "network_json.h"
 
 #include <stdlib.h>
@@ -10,11 +11,6 @@ namespace {
 constexpr int kWeatherAdviceHotTempC = 30;
 constexpr int kWeatherAdviceColdTempC = 8;
 constexpr int kWeatherAdviceLargeTempGapC = 10;
-constexpr const char *kWeatherAdviceRainOrSnow = "有雨雪，出门记得带伞。";
-constexpr const char *kWeatherAdviceHot = "天气较热，注意防晒补水。";
-constexpr const char *kWeatherAdviceCold = "气温偏低，注意保暖。";
-constexpr const char *kWeatherAdviceLargeTempGap = "早晚温差大，建议备外套。";
-constexpr const char *kWeatherAdviceCalm = "天气平稳，适合轻装出行。";
 constexpr const char *kQweatherDailyJsonDateField = "fxDate";
 constexpr const char *kQweatherDailyJsonTextDayField = "textDay";
 constexpr const char *kQweatherDailyJsonIconDayField = "iconDay";
@@ -84,18 +80,18 @@ const char *weather_advice_for_day(const WeatherForecastDay &today)
     int temp_min = weather_text_to_int(today.temp_min, temp_max);
     const char *text = today.text;
     if (text && (strstr(text, "雨") || strstr(text, "雪"))) {
-        return kWeatherAdviceRainOrSnow;
+        return tr(Str::WeatherAdviceRainOrSnow);
     }
     if (temp_max >= kWeatherAdviceHotTempC) {
-        return kWeatherAdviceHot;
+        return tr(Str::WeatherAdviceHot);
     }
     if (temp_min <= kWeatherAdviceColdTempC) {
-        return kWeatherAdviceCold;
+        return tr(Str::WeatherAdviceCold);
     }
     if (temp_max - temp_min >= kWeatherAdviceLargeTempGapC) {
-        return kWeatherAdviceLargeTempGap;
+        return tr(Str::WeatherAdviceLargeGap);
     }
-    return kWeatherAdviceCalm;
+    return tr(Str::WeatherAdviceCalm);
 }
 
 bool parse_qweather_forecast_days(const cJSON *daily, WeatherForecastData *forecast)

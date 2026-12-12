@@ -9,6 +9,7 @@
 #include "app_metadata.h"
 #include "app_text_format.h"
 #include "alarm_services.h"
+#include "dashboard_state.h"
 #include "chime_runtime_state.h"
 #include "chime_settings.h"
 #include "network_config_keys.h"
@@ -27,6 +28,7 @@
 #include "weather_city_text.h"
 #include "xiaozhi_ai.h"
 #include "xiaozhi_auto_return_state.h"
+#include "app_language.h"
 #include "ui_gallery_rotation_state.h"
 
 #include <esp_log.h>
@@ -35,7 +37,7 @@ using network_config_nvs::commit_nvs_if_changed;
 using network_config_nvs::ScopedNvsHandle;
 using network_config_nvs::write_changed_nvs_string;
 using network_config_nvs::write_changed_nvs_u8;
-using network_page_storage::kPageMaskV5Key;
+using network_page_storage::kPageMaskV6Key;
 using network_config_keys::kOfflineModeKey;
 using network_config_keys::kTimezoneKey;
 using network_config_keys::kWeatherApiHostKey;
@@ -113,7 +115,7 @@ bool set_offline_mode_enabled(bool enabled)
     bool page_mask_changed = false;
     err = write_changed_nvs_u8(nvs.get(), err, kOfflineModeKey, next_value, &offline_changed);
     if (enabled) {
-        err = write_changed_nvs_u8(nvs.get(), err, kPageMaskV5Key, next_page_mask, &page_mask_changed);
+        err = write_changed_nvs_u8(nvs.get(), err, kPageMaskV6Key, next_page_mask, &page_mask_changed);
     }
     err = commit_nvs_if_changed(nvs.get(), err, offline_changed || page_mask_changed);
     if (!nvs.close_save_ok(err)) {
@@ -136,7 +138,7 @@ bool set_offline_mode_enabled(bool enabled)
 
 bool can_leave_offline_mode_without_setup()
 {
-    return network_all_online_credentials_configured();
+    return network_wifi_credentials_configured();
 }
 
 bool is_weather_city_input_valid(const char *city)
@@ -179,6 +181,7 @@ static void reset_saved_config_runtime_state()
     offline_mode_enabled_store(false);
     xiaozhi_auto_return_enabled_store(kDefaultXiaozhiAutoReturnEnabled);
     gallery_rotation_period_store(kDefaultGalleryRotationPeriod);
+    language_set(Language::kZh);
     chime_runtime_snapshot_store({
         false,
         false,
@@ -387,6 +390,8 @@ bool clear_saved_config()
     if (!alarm_clear_saved_state()) {
         return false;
     }
+    // 看板（待办/倒数日/便签/喝水/设置）也属于用户数据，一并清除。
+    dashboard_state_factory_reset();
     if (!clear_saved_config_nvs()) {
         return false;
     }

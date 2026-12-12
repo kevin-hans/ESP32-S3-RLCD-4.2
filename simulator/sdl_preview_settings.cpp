@@ -1,9 +1,11 @@
 // 构建设置页网络、声音、显示、系统和页面排序 SDL 静态预览。
 #include "sdl_preview_settings.h"
 
+#include "i18n.h"
 #include "sdl_preview_widgets.h"
 #include "ui_settings_layout.h"
 
+#include <stdio.h>
 #include <string.h>
 
 namespace {
@@ -128,7 +130,7 @@ void build_settings_preview_page(const char *mode)
     lv_obj_set_style_bg_color(screen, lv_color_white(), LV_PART_MAIN);
     lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *title = make_label(screen, 24, 18, 352, 28, "设置");
+    lv_obj_t *title = make_label(screen, 24, 18, 352, 28, tr(Str::SettingsTitle));
     lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_obj_t *top_line = make_bar(screen, 24, 52, 352, 3);
     set_obj_black(top_line, true);
@@ -146,7 +148,8 @@ void build_settings_preview_page(const char *mode)
         primary = 3;
     }
 
-    static const char *primary_items[] = {"网络", "声音", "显示", "系统"};
+    const char *primary_items[] = {tr(Str::SettingsPrimaryNetwork), tr(Str::SettingsPrimarySound),
+                                   tr(Str::SettingsPrimaryDisplay), tr(Str::SettingsPrimarySystem)};
     for (int i = 0; i < 4; ++i) {
         make_settings_item(screen,
                            settings_layout::kSettingsPrimaryX,
@@ -169,7 +172,10 @@ void build_settings_preview_page(const char *mode)
         }
         feedback_label = make_label(screen, 24, 246, 352, 20, "长按 KEY 保存返回");
     } else if (primary == 0) {
-        static const char *network_items[] = {"同步时间", "同步天气", "更新一言", "天气城市 杭州"};
+        char city_text[64];
+        snprintf(city_text, sizeof(city_text), tr(Str::SettingsWeatherCityFmt), "杭州");
+        const char *network_items[] = {tr(Str::SettingsSyncTime), tr(Str::SettingsSyncWeather),
+                                       tr(Str::SettingsSyncSaying), city_text};
         for (int i = 0; i < 4; ++i) {
             make_settings_item(screen,
                                settings_layout::kSettingsSecondaryX,
@@ -181,7 +187,11 @@ void build_settings_preview_page(const char *mode)
         }
         feedback_label = make_label(screen, 24, 246, 352, 20, "手动城市优先，BOOT 清除");
     } else if (primary == 1) {
-        static const char *sound_items[] = {"音量 80%", "声音选择 1", "整点提醒 7:00 - 22:00", "全天提醒 0:00 - 24:00"};
+        char volume_text[64];
+        char sound_text[64];
+        snprintf(volume_text, sizeof(volume_text), tr(Str::SettingsVolumeFmt), 80);
+        snprintf(sound_text, sizeof(sound_text), tr(Str::SettingsSoundChoiceFmt), 1);
+        const char *sound_items[] = {volume_text, sound_text, tr(Str::SettingsHourly), tr(Str::SettingsAllDay)};
         for (int i = 0; i < 4; ++i) {
             make_settings_item(screen,
                                settings_layout::kSettingsSecondaryX,
@@ -194,7 +204,7 @@ void build_settings_preview_page(const char *mode)
                 make_settings_switch_text(screen,
                                           352,
                                           settings_layout::kSettingsListRowY[i] + 6,
-                                          i == 2 ? "开" : "关",
+                                          i == 2 ? tr(Str::CommonOn) : tr(Str::CommonOff),
                                           i == 0);
             }
         }
@@ -210,16 +220,21 @@ void build_settings_preview_page(const char *mode)
         }
         feedback_label = make_label(screen, 24, 246, 352, 20, "页面可开关，也可排序");
     } else if (primary == 2) {
-        static const char *display_items[] = {
-            "页面开关", "页面顺序", "小智节能", "闹钟 07:30", "图片切换 6h",
+        char alarm_text[64];
+        char gallery_text[64];
+        snprintf(alarm_text, sizeof(alarm_text), tr(Str::SettingsAlarmFmt), 2);
+        snprintf(gallery_text, sizeof(gallery_text), tr(Str::SettingsGalleryFmt), "6h");
+        const char *display_items[] = {
+            tr(Str::SettingsPageSwitch), tr(Str::SettingsPageOrder), tr(Str::SettingsXiaozhiSaver),
+            alarm_text, gallery_text, tr(Str::SettingsLanguage),
         };
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 6; ++i) {
             settings_layout::GridCell cell = settings_layout::settings_grid_cell(i);
             make_settings_grid_item(screen,
                                     cell.x,
                                     cell.y,
                                     display_items[i],
-                                    i == 4,
+                                    i == 5,
                                     nullptr,
                                     i == 3);
         }
@@ -241,16 +256,16 @@ void build_settings_preview_page(const char *mode)
         settings_layout::GridCell diagnostic_cell = settings_layout::settings_grid_cell(1);
         settings_layout::GridCell reset_cell = settings_layout::settings_grid_cell(2);
         settings_layout::GridCell info_cell = settings_layout::settings_grid_cell(3);
-        make_settings_grid_item(screen, offline_cell.x, offline_cell.y, "离线模式", false, "关");
-        make_settings_grid_item(screen, diagnostic_cell.x, diagnostic_cell.y, "网络检测", false);
-        make_settings_grid_item(screen, reset_cell.x, reset_cell.y, "恢复出厂设置", false);
-        make_settings_grid_item(screen, info_cell.x, info_cell.y, "关于本机", true);
+        make_settings_grid_item(screen, offline_cell.x, offline_cell.y, tr(Str::SettingsOfflineLabel), false, tr(Str::CommonOff));
+        make_settings_grid_item(screen, diagnostic_cell.x, diagnostic_cell.y, tr(Str::SettingsNetworkDiag), false);
+        make_settings_grid_item(screen, reset_cell.x, reset_cell.y, tr(Str::SettingsFactoryReset), false);
+        make_settings_grid_item(screen, info_cell.x, info_cell.y, tr(Str::SettingsAbout), true);
         make_settings_item(screen,
                            settings_layout::kSettingsSecondaryX,
                            settings_layout::kSettingsSystemLongItemY,
                            settings_layout::kSettingsSecondaryW,
                            settings_layout::kSettingsSecondaryH,
-                           "检查更新",
+                           tr(Str::SettingsCheckUpdate),
                            false);
         lv_obj_t *ota = make_label(screen,
                                    settings_layout::kSettingsSecondaryX,
@@ -270,6 +285,6 @@ void build_settings_preview_page(const char *mode)
     }
     lv_obj_set_style_text_align(feedback_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 
-    lv_obj_t *hint = make_label(screen, 24, 270, 352, 22, "KEY选择  长按返回  BOOT确认");
+    lv_obj_t *hint = make_label(screen, 24, 270, 352, 22, tr(Str::SettingsNavHint));
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 }

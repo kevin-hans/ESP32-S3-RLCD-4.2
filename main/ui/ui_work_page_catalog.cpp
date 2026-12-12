@@ -1,5 +1,6 @@
 // 管理工作页名称、启用状态、设置映射和用户自定义顺序。
 #include "ui_work_page_catalog.h"
+#include "i18n.h"
 
 #include "active_work_page_state.h"
 #include "app_constexpr.h"
@@ -20,30 +21,33 @@ constexpr uint8_t kWorkPageTraitDailySaying = 1U << 3;
 
 struct WorkPageDescriptor {
     uint8_t page;
-    const char *name;
+    Str name;
     uint8_t traits;
 };
 
 constexpr WorkPageDescriptor kWorkPageDescriptors[kWorkPageCount] = {
     {kWorkPageWeatherClock,
-     "天气时钟",
+     Str::WorkPageWeatherClock,
      kWorkPageTraitRequiresNetwork | kWorkPageTraitWeatherData},
     {kWorkPageGallery,
-     "图片时钟",
+     Str::WorkPageGallery,
      kWorkPageTraitRequiresNetwork | kWorkPageTraitLowRefreshIdle |
          kWorkPageTraitDailySaying},
     {kWorkPageWeatherBoard,
-     "天气看板",
+     Str::WorkPageWeatherBoard,
      kWorkPageTraitRequiresNetwork | kWorkPageTraitLowRefreshIdle |
          kWorkPageTraitWeatherData},
-    {kWorkPageFlipClock, "温湿时钟", 0},
-    {kWorkPageCalendar, "日历", kWorkPageTraitLowRefreshIdle},
-    {kWorkPageHistory, "温湿历史", kWorkPageTraitLowRefreshIdle},
-    {kWorkPageXiaozhiAI, "小智AI", kWorkPageTraitRequiresNetwork},
+    {kWorkPageFlipClock, Str::WorkPageFlipClock, 0},
+    {kWorkPageCalendar, Str::WorkPageCalendar, kWorkPageTraitLowRefreshIdle},
+    {kWorkPageHistory, Str::WorkPageHistory, kWorkPageTraitLowRefreshIdle},
+    {kWorkPageXiaozhiAI, Str::WorkPageXiaozhi, kWorkPageTraitRequiresNetwork},
+    // 行情和新闻要联网，离线模式下不显示信息页（和天气页一样）。
+    {kWorkPageInfo, Str::WorkPageInfo, kWorkPageTraitRequiresNetwork | kWorkPageTraitLowRefreshIdle},
 };
 
 constexpr uint8_t kDefaultWorkPageOrder[kWorkPageCount] = {
     kWorkPageWeatherClock,
+    kWorkPageInfo,
     kWorkPageGallery,
     kWorkPageWeatherBoard,
     kWorkPageFlipClock,
@@ -54,6 +58,7 @@ constexpr uint8_t kDefaultWorkPageOrder[kWorkPageCount] = {
 StaticTaskMutex s_work_page_order_mutex;
 uint8_t s_work_page_order[kWorkPageCount] = {
     kWorkPageWeatherClock,
+    kWorkPageInfo,
     kWorkPageGallery,
     kWorkPageWeatherBoard,
     kWorkPageFlipClock,
@@ -61,7 +66,6 @@ uint8_t s_work_page_order[kWorkPageCount] = {
     kWorkPageHistory,
     kWorkPageXiaozhiAI,
 };
-constexpr const char *kUnknownWorkPageName = "未知页面";
 
 constexpr uint8_t work_page_mask(int page)
 {
@@ -125,7 +129,7 @@ constexpr bool page_list_covers_each_work_page_once(const uint8_t (&pages)[N])
 constexpr bool work_page_descriptor_names_are_nonempty()
 {
     for (const WorkPageDescriptor &descriptor : kWorkPageDescriptors) {
-        if (!cstr_nonempty(descriptor.name)) {
+        if (static_cast<size_t>(descriptor.name) >= kStrCount) {
             return false;
         }
     }
@@ -196,7 +200,6 @@ static_assert(array_count(kWorkPageDescriptors) == kWorkPageCount,
               "work page descriptors must cover every work page");
 static_assert(work_page_descriptor_names_are_nonempty(),
               "work page descriptor names must be non-empty");
-static_assert(cstr_nonempty(kUnknownWorkPageName), "unknown work page name must be non-empty");
 static_assert(work_page_descriptors_are_indexed_by_id(),
               "work page descriptors must follow the contiguous work page ids");
 static_assert(work_page_descriptor_traits_are_valid(),
@@ -290,9 +293,9 @@ uint8_t work_page_mask_for_offline_mode(uint8_t page_mask)
 const char *work_page_name(int page)
 {
     if (!work_page_order_policy::is_work_page(page)) {
-        return kUnknownWorkPageName;
+        return tr(Str::WorkPageUnknown);
     }
-    return kWorkPageDescriptors[page].name;
+    return tr(kWorkPageDescriptors[page].name);
 }
 
 int display_settings_item_work_page(int item)

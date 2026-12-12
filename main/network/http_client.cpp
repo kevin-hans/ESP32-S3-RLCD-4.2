@@ -18,6 +18,7 @@
 #include "miniz.h"
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace {
@@ -248,7 +249,7 @@ esp_err_t decode_http_body(char *out, size_t out_len, size_t *body_len)
     return ESP_OK;
 }
 
-esp_err_t http_get_text(const char *url, char *out, size_t out_len, const char *api_key)
+esp_err_t http_get_text(const char *url, char *out, size_t out_len, const char *api_key, bool allow_partial)
 {
     if (!http_get_text_args_valid(url, out, out_len)) {
         ESP_LOGW(TAG, "%s", kHttpGetInvalidArgLog);
@@ -285,6 +286,13 @@ esp_err_t http_get_text(const char *url, char *out, size_t out_len, const char *
         if (header_err != ESP_OK) {
             return header_err;
         }
+        if (allow_partial) {
+            char range[40];
+            snprintf(range, sizeof(range), "bytes=0-%u", static_cast<unsigned>(out_len - 2));
+            if (esp_http_client_set_header(client.get(), "Range", range) != ESP_OK) {
+                return ESP_FAIL;
+            }
+        }
         err = esp_http_client_perform(client.get());
         status = esp_http_client_get_status_code(client.get());
         content_length = esp_http_client_get_content_length(client.get());
@@ -299,7 +307,7 @@ esp_err_t http_get_text(const char *url, char *out, size_t out_len, const char *
         }
         return err == ESP_OK ? ESP_FAIL : err;
     }
-    if (http_response_is_truncated(buffer.truncated, content_length, out_len)) {
+    if (!allow_partial && http_response_is_truncated(buffer.truncated, content_length, out_len)) {
         ESP_LOGW(TAG, HTTP_RESPONSE_TRUNCATED_FORMAT,
                  status,
                  (long long)content_length,

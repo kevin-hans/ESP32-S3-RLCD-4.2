@@ -1,6 +1,7 @@
 // 负责声音、工作页、小智自动返回和图库周期设置的条件写入与 NVS 提交。
 #include "device_settings_persistence.h"
 
+#include "app_language.h"
 #include "app_metadata.h"
 #include "chime_runtime_state.h"
 #include "network_chime_storage.h"
@@ -16,10 +17,11 @@
 using network_config_nvs::commit_nvs_if_changed;
 using network_config_nvs::ScopedNvsHandle;
 using network_config_nvs::write_changed_nvs_u8;
-using network_page_storage::kPageMaskV5Key;
+using network_page_storage::kPageMaskV6Key;
 using network_page_storage::write_work_page_order_nvs;
 using network_config_keys::kXiaozhiAutoReturnKey;
 using network_config_keys::kGalleryRotationKey;
+using network_config_keys::kLanguageKey;
 
 namespace {
 constexpr const char *kNvsActionSavingHourlyReminder = "saving hourly reminder";
@@ -27,11 +29,13 @@ constexpr const char *kNvsActionSavingPageSettings = "saving page settings";
 constexpr const char *kNvsActionSavingPageOrder = "saving page order";
 constexpr const char *kNvsActionSavingXiaozhiAutoReturn = "saving Xiaozhi auto return";
 constexpr const char *kNvsActionSavingGalleryRotation = "saving gallery rotation";
+constexpr const char *kNvsActionSavingLanguage = "saving language";
 #define NVS_SAVE_HOURLY_REMINDER_FAILED_FORMAT "nvs save hourly reminder failed: %s"
 #define NVS_SAVE_PAGE_SETTINGS_FAILED_FORMAT "nvs save page settings failed: %s"
 #define NVS_SAVE_PAGE_ORDER_FAILED_FORMAT "nvs save page order failed: %s"
 #define NVS_SAVE_XIAOZHI_AUTO_RETURN_FAILED_FORMAT "nvs save Xiaozhi auto return failed: %s"
 #define NVS_SAVE_GALLERY_ROTATION_FAILED_FORMAT "nvs save gallery rotation failed: %s"
+#define NVS_SAVE_LANGUAGE_FAILED_FORMAT "nvs save language failed: %s"
 
 constexpr uint8_t bool_to_nvs_u8(bool value)
 {
@@ -71,7 +75,7 @@ bool save_work_page_settings()
     }
     uint8_t mask = normalize_work_page_enabled_mask(work_page_enabled_mask_load());
     bool changed = false;
-    err = write_changed_nvs_u8(nvs.get(), err, kPageMaskV5Key, mask, &changed);
+    err = write_changed_nvs_u8(nvs.get(), err, kPageMaskV6Key, mask, &changed);
     err = commit_nvs_if_changed(nvs.get(), err, changed);
     if (!nvs.close_save_ok(err)) {
         ESP_LOGW(TAG, NVS_SAVE_PAGE_SETTINGS_FAILED_FORMAT, esp_err_to_name(err));
@@ -143,6 +147,27 @@ bool save_gallery_rotation_setting()
     err = commit_nvs_if_changed(nvs.get(), err, changed);
     if (!nvs.close_save_ok(err)) {
         ESP_LOGW(TAG, NVS_SAVE_GALLERY_ROTATION_FAILED_FORMAT, esp_err_to_name(err));
+        return false;
+    }
+    return true;
+}
+
+bool save_language_setting()
+{
+    ScopedNvsHandle nvs;
+    esp_err_t err = nvs.open(NVS_READWRITE, kNvsActionSavingLanguage);
+    if (err != ESP_OK) {
+        return false;
+    }
+    bool changed = false;
+    err = write_changed_nvs_u8(nvs.get(),
+                               err,
+                               kLanguageKey,
+                               static_cast<uint8_t>(language_get()),
+                               &changed);
+    err = commit_nvs_if_changed(nvs.get(), err, changed);
+    if (!nvs.close_save_ok(err)) {
+        ESP_LOGW(TAG, NVS_SAVE_LANGUAGE_FAILED_FORMAT, esp_err_to_name(err));
         return false;
     }
     return true;

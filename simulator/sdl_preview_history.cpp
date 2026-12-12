@@ -1,5 +1,6 @@
 // 实现 SDL 温湿历史页面主体，保持设备预览的曲线和标记布局集中维护。
 #include "sdl_preview_history.h"
+#include "i18n.h"
 
 #include <stdio.h>
 
@@ -236,9 +237,9 @@ void build_history_preview_body(lv_obj_t *screen, struct tm *local)
         return;
     }
 
-    lv_obj_t *temp_title = make_label(screen, 24, 67, 80, 24, "温度");
+    lv_obj_t *temp_title = make_label(screen, 24, 67, 80, 24, tr(Str::HistoryTempTitle));
     lv_obj_set_style_text_font(temp_title, &zh_font_16, LV_PART_MAIN);
-    lv_obj_t *humi_title = make_label(screen, 24, 172, 80, 24, "湿度");
+    lv_obj_t *humi_title = make_label(screen, 24, 172, 80, 24, tr(Str::HistoryHumiTitle));
     lv_obj_set_style_text_font(humi_title, &zh_font_16, LV_PART_MAIN);
 
     lv_obj_t *chart = lv_canvas_create(screen);

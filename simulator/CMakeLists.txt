@@ -41,6 +41,14 @@ add_executable(weather_clock_sdl
     "sdl_preview_boot.cpp"
     "sdl_preview_calendar.cpp"
     "sdl_preview_clock.cpp"
+    "sdl_preview_dashboard.cpp"
+    "../main/ui/ui_dashboard_render.cpp"
+    "../main/dashboard/dashboard_text.cpp"
+    "../main/dashboard/news_parser.cpp"
+    "../main/assets/dash_digits_48.c"
+    "../main/assets/dash_digits_36.c"
+    "../main/assets/dash_digits_26.c"
+    "../main/assets/dash_digits_21.c"
     "sdl_preview_flip_cards.cpp"
     "sdl_preview_flip_clock.cpp"
     "sdl_preview_gallery.cpp"
@@ -54,14 +62,24 @@ add_executable(weather_clock_sdl
     "../main/assets/boot_anim.c"
     "../main/assets/qweather_icons_36.c"
     "../main/assets/zh_font_16.c"
+    "../main/assets/zh_font_12.c"
+    "../main/assets/jp_font_12.c"
     "../main/assets/zh_flip_lunar_22.c"
-    "../main/assets/zh_pomodoro_title_24.c")
+    "../main/assets/zh_pomodoro_title_24.c"
+    "../main/assets/jp_kana_16.c"
+    "../main/assets/jp_pomodoro_title_24.c"
+    "../main/assets/jp_flip_lunar_22.c"
+    "../main/ui/calendar_lunar.cpp"
+    "../main/core/app_language.cpp"
+    "../main/core/i18n.cpp")
 
 target_include_directories(weather_clock_sdl PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}"
     "../main"
     "../main/assets"
     "../main/ui"
+    "../main/core"
+    "../main/dashboard"
     ${SDL2_INCLUDE_DIRS})
 
 target_compile_options(weather_clock_sdl PRIVATE ${SDL2_CFLAGS_OTHER})

@@ -15,7 +15,8 @@ static constexpr uint32_t kCodecXiaozhiInputMask = 0x03;
 static constexpr int kCodecTdmMclkMultiple = 256;
 static constexpr size_t kCodecPcmPlaybackSlotBufferSize = 2048;
 static constexpr int kCodecPcmPlaybackSampleRateHz = 24000;
-static constexpr int kCodecPcmPlaybackChannelCount = kCodecTdmChannelCount;
+// 内置提示音（pcm/*.pcm）已预先抽成单声道：原文件是 4 声道交错，只有一个声道有内容，其余全是静音或重复。
+static constexpr int kCodecPcmPlaybackChannelCount = 1;
 static constexpr int kCodecPcmPlaybackBitsPerSample = 16;
 static constexpr int kCodecXiaozhiSampleRateHz = 16000;
 static constexpr int kCodecXiaozhiInputSlotCount = 4;
@@ -358,7 +359,7 @@ bool CodecPort::CodecPort_PlayChimeSound(int sound_index,
                                          bool (*stop_requested)()) {
     const uint8_t *start = hourly_chime_pcm_start;
     const uint8_t *end = hourly_chime_pcm_end;
-    int source_slot = 3;
+    int source_slot = 0;
     switch (sound_index) {
     case 1:
         start = chime_1_pcm_start;

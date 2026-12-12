@@ -11,5 +11,6 @@ inline constexpr const char *kTimezoneKey = "timezone";
 inline constexpr const char *kOfflineModeKey = "offline_v1";
 inline constexpr const char *kXiaozhiAutoReturnKey = "xz_auto_ret_v1";
 inline constexpr const char *kGalleryRotationKey = "gallery_rot_v1";
+inline constexpr const char *kLanguageKey = "lang_v1";
 
 } // namespace network_config_keys

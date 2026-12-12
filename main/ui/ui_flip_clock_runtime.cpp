@@ -1,8 +1,11 @@
 // 刷新温湿时钟的数字牌、日期农历、传感器文本、趋势和舒适度图标。
 #include "ui_flip_clock.h"
+#include "i18n.h"
 #include "ui_flip_clock_objects.h"
 
+#include "app_language.h"
 #include "calendar_lunar.h"
+#include "ui_fonts.h"
 #include "flip_sensor_icons.h"
 #include "local_sensor_state.h"
 #include "ui_bitmap.h"
@@ -11,6 +14,8 @@
 #include "ui_inverted_clock_card.h"
 #include "ui_icons.h"
 #include "ui_page_state.h"
+
+#include <initializer_list>
 #include "ui_text_format.h"
 #include "ui_widgets.h"
 #include "work_page_ids.h"
@@ -225,6 +230,16 @@ bool update_date_text(const struct tm &local)
     ui_text::format_or_fallback(day_text, sizeof(day_text), kDayPlaceholder, kDayFormat, local.tm_mday);
     const char *lunar_text = lunar_ok && info.subtext[0] ? info.subtext : kDayPlaceholder;
     bool changed = false;
+    // 日期卡片的小字号字库是按语言裁剪的子集：中文一份、日文一份，随语言切换。
+    const lv_font_t *lunar_font = language_get() == Language::kJa ? &jp_flip_lunar_22 : &zh_flip_lunar_22;
+    for (lv_obj_t *label : {objects.lunar_label,
+                            objects.lunar_bold_x_label,
+                            objects.lunar_bold_y_label,
+                            objects.lunar_bold_xy_label}) {
+        if (label) {
+            lv_obj_set_style_text_font(label, lunar_font, LV_PART_MAIN);
+        }
+    }
     changed |= set_text_on_labels(day_text,
                                   objects.day_label,
                                   objects.day_bold_label,

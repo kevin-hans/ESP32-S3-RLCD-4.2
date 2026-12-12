@@ -37,6 +37,10 @@ bool handle_weather_city(const XiaozhiMcpWeatherCityRequest &request,
                      strcmp(normalized, "恢复自动") == 0 ||
                      strcmp(normalized, "IP定位") == 0 ||
                      strcmp(normalized, "IP自动定位") == 0 ||
+                     strcmp(normalized, "自動") == 0 ||
+                     strcmp(normalized, "自動測位") == 0 ||
+                     strcmp(normalized, "自動に戻す") == 0 ||
+                     strcmp(normalized, "IP測位") == 0 ||
                      strcasecmp(normalized, "auto") == 0 ||
                      strcasecmp(normalized, "automatic") == 0;
     if (automatic) {
@@ -53,7 +57,7 @@ bool handle_weather_city(const XiaozhiMcpWeatherCityRequest &request,
         }
         return true;
     }
-    if (offline_mode_enabled_load() || !network_weather_api_key_configured()) {
+    if (offline_mode_enabled_load()) {
         if (result && result_len > 0) {
             std::snprintf(result, result_len, "weather service is not configured");
         }

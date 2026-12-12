@@ -1,5 +1,6 @@
 // 构建并刷新 System Info 与网络检测两个独立辅助页面。
 #include "ui_aux_pages.h"
+#include "i18n.h"
 
 #include "app_constexpr.h"
 #include "app_metadata.h"
@@ -64,11 +65,6 @@ EXT_RAM_BSS_ATTR lv_obj_t *s_network_diag_labels[kNetworkDiagLineCount];
 lv_obj_t *s_network_diag_summary_label;
 lv_obj_t *s_network_diag_hint_label;
 EXT_RAM_BSS_ATTR NetworkDiagnosticsSnapshot s_network_diag_render_snapshot;
-constexpr const char *kNetworkDiagTitle = "网络检测";
-constexpr const char *kNetworkDiagSummaryReady = "准备检测...";
-constexpr const char *kNetworkDiagSummaryRunning = "检测中...";
-constexpr const char *kNetworkDiagSummaryDone = "检测完成";
-constexpr const char *kNetworkDiagSummaryIdle = "等待开始";
 constexpr const char *kNetworkDiagLinePlaceholder = "--";
 constexpr const char *kNetworkDiagHintIdle = "Hold KEY to return";
 constexpr const char *kNetworkDiagHintRunning = "Checking... Hold KEY to return";
@@ -86,11 +82,6 @@ constexpr const char *kProjectSourceUrl = "github.com/wickenzh/ESP32-S3-RLCD-4.2
 constexpr const char *kInfoLinePlaceholder = "--";
 constexpr const char *kInfoReturnHintText = "Hold KEY to return";
 constexpr const char *kAuxPageTexts[] = {
-    kNetworkDiagTitle,
-    kNetworkDiagSummaryReady,
-    kNetworkDiagSummaryRunning,
-    kNetworkDiagSummaryDone,
-    kNetworkDiagSummaryIdle,
     kNetworkDiagLinePlaceholder,
     kNetworkDiagHintIdle,
     kNetworkDiagHintRunning,
@@ -301,11 +292,11 @@ void build_network_diag_page()
     set_auxiliary_page_root(AuxiliaryPage::kNetworkDiagnostics, screen);
     lv_obj_add_flag(screen, LV_OBJ_FLAG_HIDDEN);
     make_centered_label(screen, kAuxPageTitleX, kAuxPageTitleY, kAuxPageTitleW, kNetworkDiagTitleH,
-                        kNetworkDiagTitle, "network diag title create failed");
+                        tr(Str::NetDiagTitle), "network diag title create failed");
     make_black_bar(screen, kAuxPageLineX, kNetworkDiagTopLineY, kAuxPageLineW, kNetworkDiagTopLineH);
     s_network_diag_summary_label = make_centered_label(screen, kNetworkDiagSummaryX, kNetworkDiagSummaryY,
                                                        kNetworkDiagSummaryW, kNetworkDiagSummaryH,
-                                                       kNetworkDiagSummaryReady,
+                                                       tr(Str::NetDiagReady),
                                                        "network diag summary label create failed");
     for (int i = 0; i < kNetworkDiagLineCount; ++i) {
         NetworkDiagLineLayout layout = network_diag_line_layout(i);
@@ -331,11 +322,11 @@ bool update_network_diag_page()
     network_diag_snapshot_load(&snapshot);
     char summary[kNetworkDiagSummaryTextSize] = {};
     if (snapshot.state == kNetworkDiagRunning) {
-        ui_text::copy(summary, sizeof(summary), kNetworkDiagSummaryRunning);
+        ui_text::copy(summary, sizeof(summary), tr(Str::NetDiagRunning));
     } else if (snapshot.state == kNetworkDiagDone) {
-        ui_text::copy(summary, sizeof(summary), kNetworkDiagSummaryDone);
+        ui_text::copy(summary, sizeof(summary), tr(Str::NetDiagDone));
     } else {
-        ui_text::copy(summary, sizeof(summary), kNetworkDiagSummaryIdle);
+        ui_text::copy(summary, sizeof(summary), tr(Str::NetDiagIdle));
     }
     changed |= set_label_text_if_changed(s_network_diag_summary_label, summary);
     for (int i = 0; i < kNetworkDiagLineCount; ++i) {

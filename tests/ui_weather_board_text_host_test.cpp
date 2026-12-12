@@ -1,5 +1,6 @@
 // 验证天气看板日期、温度范围和多预警文本的既有格式规则。
 #include "ui_weather_board_text.h"
+#include "i18n.h"
 
 #include <assert.h>
 #include <stdlib.h>
@@ -35,11 +36,11 @@ int main()
     format_forecast_temp_range(day, out, sizeof(out));
     assert(strcmp(out, "--/--") == 0);
     format_today_range(day, out, sizeof(out));
-    assert(strcmp(out, kWeatherBoardTodayRangePlaceholder) == 0);
+    assert(strcmp(out, tr(Str::BoardTodayRangePh)) == 0);
 
     WeatherAlertData alert = {};
     format_weather_board_alert_line(alert, out, sizeof(out));
-    assert(strcmp(out, kWeatherBoardAlertPlaceholder) == 0);
+    assert(strcmp(out, tr(Str::BoardAlertPh)) == 0);
     alert.active = true;
     alert.count = 4;
     strcpy(alert.titles[0], "大风黄色预警");
@@ -51,7 +52,7 @@ int main()
                   "预警 大风黄色预警 / 高温橙色预警 / 暴雨蓝色预警") == 0);
     alert.titles[0][0] = '\0';
     format_weather_board_alert_line(alert, out, sizeof(out));
-    assert(strcmp(out, kWeatherBoardAlertPlaceholder) == 0);
+    assert(strcmp(out, tr(Str::BoardAlertPh)) == 0);
 
     WeatherAirData air = {};
     format_weather_board_air_line(air, out, sizeof(out));
@@ -71,16 +72,16 @@ int main()
     assert(strcmp(out, "湿度 61%") == 0);
 
     format_weather_board_wind_line(nullptr, out, sizeof(out));
-    assert(strcmp(out, kWeatherBoardWindPlaceholder) == 0);
+    assert(strcmp(out, tr(Str::BoardWindPh)) == 0);
     strcpy(day.wind_dir, "东北风");
     strcpy(day.wind_scale, "3");
     format_weather_board_wind_line(&day, out, sizeof(out));
     assert(strcmp(out, "东北风 3级") == 0);
 
     format_weather_board_sunrise_line(nullptr, out, sizeof(out));
-    assert(strcmp(out, kWeatherBoardSunrisePlaceholder) == 0);
+    assert(strcmp(out, tr(Str::BoardSunrisePh)) == 0);
     format_weather_board_sunset_line(nullptr, out, sizeof(out));
-    assert(strcmp(out, kWeatherBoardSunsetPlaceholder) == 0);
+    assert(strcmp(out, tr(Str::BoardSunsetPh)) == 0);
     strcpy(day.sunrise, "05:12");
     strcpy(day.sunset, "18:47");
     format_weather_board_sunrise_line(&day, out, sizeof(out));
@@ -89,7 +90,7 @@ int main()
     assert(strcmp(out, "日落 18:47") == 0);
 
     WeatherForecastData forecast = {};
-    assert(strcmp(weather_board_advice_text(forecast), kWeatherBoardAdvicePlaceholder) == 0);
+    assert(strcmp(weather_board_advice_text(forecast), tr(Str::BoardAdvicePh)) == 0);
     forecast.ready = true;
     strcpy(forecast.advice, "天气平稳，适合轻装出行。");
     assert(strcmp(weather_board_advice_text(forecast), forecast.advice) == 0);

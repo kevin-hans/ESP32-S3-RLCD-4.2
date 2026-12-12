@@ -15,6 +15,8 @@ struct CalendarDayInfo {
     int lunar_day = 0;
     bool lunar_leap = false;
     char subtext[kCalendarLunarSubtextSize] = {};
+    // true 表示 subtext 只是“旧M/D”这类兜底文字：日历格（约 3 个字宽）放不下，只适合日期卡片使用。
+    bool subtext_is_old_calendar = false;
 };
 
 bool calendar_day_info(const struct tm &local, CalendarDayInfo *info);

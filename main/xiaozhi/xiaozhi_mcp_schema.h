@@ -26,6 +26,7 @@ struct ToolAvailability {
     bool countdown_cancel;
     bool pomodoro;
     bool weather_city;
+    bool dashboard = false; // 追加看板工具（待办/倒数日/便签/喝水/设置）
 };
 
 cJSON *create_tools_list_result(const ToolAvailability &tools);

@@ -1,5 +1,6 @@
 // 组合刷新当前工作页的时间、正文、全天进度和天气预警。
 #include "ui_work_page_update.h"
+#include "i18n.h"
 
 #include "app_constexpr.h"
 #include "sensor_time.h"
@@ -18,10 +19,8 @@
 #include "work_page_ids.h"
 
 namespace {
-constexpr const char *kUiDatePlaceholder = "----/--/-- / 星期-";
 constexpr const char *kUiTimePlaceholder = "--:--";
 constexpr const char *kUiFormatTexts[] = {
-    kUiDatePlaceholder,
     kUiTimePlaceholder,
 };
 
@@ -52,6 +51,9 @@ bool update_visible_work_page_body(const struct tm &local,
     }
     if (state.xiaozhi) {
         changed |= update_xiaozhi_page(local);
+    }
+    if (state.info) {
+        changed |= update_info_page(local);
     }
     return changed;
 }
@@ -113,7 +115,7 @@ bool update_active_work_page_invalid_time_labels(int active_work_page,
                           : active_work_page;
     WorkPageStatusLabels labels = get_work_page_status_labels(status_page);
     invalidate_work_page_status_time_cache(status_page);
-    bool changed = set_label_text_if_changed(labels.date, kUiDatePlaceholder);
+    bool changed = set_label_text_if_changed(labels.date, tr(Str::DatePlaceholder));
     changed |= set_label_text_if_changed(labels.time, kUiTimePlaceholder);
     return changed;
 }

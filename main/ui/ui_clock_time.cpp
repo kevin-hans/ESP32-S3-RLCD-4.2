@@ -1,5 +1,6 @@
 // 实现天气时钟不依赖 LVGL 的时间状态与整点报时边界规则。
 #include "ui_clock_time.h"
+#include "i18n.h"
 
 #include "app_time_constants.h"
 #include "ui_text_format.h"
@@ -16,8 +17,9 @@ constexpr int kHourlyChimeLastAcceptedSecond = 2;
 constexpr int kWeekdayCount = 7;
 constexpr const char *kClockDateFormat = "%04d/%02d/%02d / %s";
 constexpr const char *kClockDatePlaceholder = "--";
-constexpr const char *kWeekdayNames[kWeekdayCount] = {
-    "星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六",
+constexpr Str kWeekdayNames[kWeekdayCount] = {
+    Str::WeekdayLong0, Str::WeekdayLong1, Str::WeekdayLong2, Str::WeekdayLong3,
+    Str::WeekdayLong4, Str::WeekdayLong5, Str::WeekdayLong6,
 };
 
 static_assert(kProgressSegmentCount > 0, "clock day progress segment count must be positive");
@@ -30,7 +32,7 @@ static_assert(sizeof(kWeekdayNames) / sizeof(kWeekdayNames[0]) == kWeekdayCount,
 const char *weekday_name_or_placeholder(int weekday)
 {
     return weekday >= 0 && weekday < kWeekdayCount
-               ? kWeekdayNames[weekday]
+               ? tr(kWeekdayNames[weekday])
                : kClockDatePlaceholder;
 }
 } // namespace

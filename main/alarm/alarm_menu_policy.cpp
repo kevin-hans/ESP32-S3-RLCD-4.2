@@ -1,5 +1,6 @@
 // 实现设备设置菜单里闹钟列表的行模型和文字。
 #include "alarm_menu_policy.h"
+#include "i18n.h"
 
 #include "alarm_list_policy.h"
 
@@ -7,8 +8,6 @@
 #include <string.h>
 
 namespace {
-constexpr const char *kEmptyText = "暂无闹钟 可语音设置";
-constexpr const char *kClearAllText = "清空全部";
 
 // 追加整个字符串，放不下就整体放弃，避免出现半个汉字。
 bool append_whole(char *out, size_t out_len, size_t *used, const char *text)
@@ -29,20 +28,20 @@ void duration_text(uint32_t seconds, char *out, size_t out_len)
     const uint32_t secs = seconds % 60U;
     if (hours > 0) {
         if (minutes > 0) {
-            snprintf(out, out_len, "%lu小时%lu分", static_cast<unsigned long>(hours),
+            snprintf(out, out_len, tr(Str::AlarmDurHM), static_cast<unsigned long>(hours),
                      static_cast<unsigned long>(minutes));
         } else {
-            snprintf(out, out_len, "%lu小时", static_cast<unsigned long>(hours));
+            snprintf(out, out_len, tr(Str::AlarmDurH), static_cast<unsigned long>(hours));
         }
     } else if (minutes > 0) {
         if (secs > 0) {
-            snprintf(out, out_len, "%lu分%lu秒", static_cast<unsigned long>(minutes),
+            snprintf(out, out_len, tr(Str::AlarmDurMS), static_cast<unsigned long>(minutes),
                      static_cast<unsigned long>(secs));
         } else {
-            snprintf(out, out_len, "%lu分钟", static_cast<unsigned long>(minutes));
+            snprintf(out, out_len, tr(Str::AlarmDurM), static_cast<unsigned long>(minutes));
         }
     } else {
-        snprintf(out, out_len, "%lu秒", static_cast<unsigned long>(secs));
+        snprintf(out, out_len, tr(Str::AlarmDurS), static_cast<unsigned long>(secs));
     }
 }
 
@@ -140,17 +139,17 @@ void alarm_menu_row_text(const AlarmMenuModel &model, int row, char *out, size_t
         char duration[32];
         duration_text(entry.total_ms / 1000U, duration, sizeof(duration));
         char head[48];
-        snprintf(head, sizeof(head), "倒计时 %s", duration);
+        snprintf(head, sizeof(head), tr(Str::AlarmCountdownHead), duration);
         if (append_whole(out, out_len, &used, head)) {
             append_label(out, out_len, &used, entry.label);
         }
         break;
     }
     case AlarmMenuRowKind::kClearAll:
-        append_whole(out, out_len, &used, kClearAllText);
+        append_whole(out, out_len, &used, tr(Str::AlarmMenuClearAll));
         break;
     case AlarmMenuRowKind::kEmpty:
-        append_whole(out, out_len, &used, kEmptyText);
+        append_whole(out, out_len, &used, tr(Str::AlarmMenuEmpty));
         break;
     case AlarmMenuRowKind::kNone:
     default:

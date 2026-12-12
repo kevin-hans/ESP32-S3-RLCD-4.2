@@ -8,6 +8,8 @@
 #include "xiaozhi_protocol_utils.h"
 #include "xiaozhi_voice.h"
 
+#include <esp_log.h>
+#include <string.h>
 #include <esp_transport.h>
 #include <esp_transport_ws.h>
 #include <freertos/FreeRTOS.h>
@@ -86,6 +88,11 @@ bool xiaozhi_handle_incoming_text_frame(
         if (!lock_restored) {
             return false;
         }
+    }
+    if (mcp_result != kXiaozhiMcpNotHandled) {
+        // MCP 请求/响应只记结果和长度，便于排查工具列表是否成功发给服务端。
+        ESP_LOGI("XiaozhiMcp", "MCP request handled: result=%d response_bytes=%u", static_cast<int>(mcp_result),
+                 static_cast<unsigned>(mcp_result == kXiaozhiMcpHandledWithResponse ? strlen(buffer) : 0));
     }
     if (mcp_result == kXiaozhiMcpHandledWithResponse) {
         return xiaozhi_websocket::websocket_send_text(session, buffer);

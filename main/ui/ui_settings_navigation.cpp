@@ -1,5 +1,6 @@
 // 维护设置页 KEY 导航、返回状态和二次确认清理逻辑。
 #include "ui_settings_navigation.h"
+#include "i18n.h"
 
 #include "active_work_page_state.h"
 #include "alarm_menu_policy.h"
@@ -21,8 +22,6 @@ TickType_t s_settings_primary_exit_block_until = 0;
 
 constexpr uint32_t kSettingsPrimaryExitBlockMs = 800;
 constexpr uint32_t kSettingsOrderExitFeedbackMs = 2500;
-constexpr const char *kSettingsOrderExitSavedFeedback = "页面顺序已保存";
-constexpr const char *kSettingsOrderExitSaveFailedFeedback = "保存失败";
 
 constexpr int clamp_selection_to_count(int selected, int count)
 {
@@ -31,9 +30,6 @@ constexpr int clamp_selection_to_count(int selected, int count)
 
 static_assert(kSettingsPrimaryExitBlockMs > 0, "settings primary exit block duration must be positive");
 static_assert(kSettingsOrderExitFeedbackMs > 0, "settings order exit feedback duration must be positive");
-static_assert(kSettingsOrderExitSavedFeedback[0] != '\0', "settings order saved feedback must not be empty");
-static_assert(kSettingsOrderExitSaveFailedFeedback[0] != '\0',
-              "settings order save failed feedback must not be empty");
 static_assert(clamp_selection_to_count(kWorkPageCalendar, kWorkPageCount) == kWorkPageCalendar &&
                   clamp_selection_to_count(kWorkPageHistory, kWorkPageCount) == kWorkPageHistory &&
                   clamp_selection_to_count(kWorkPageXiaozhiAI, kWorkPageCount) == kWorkPageXiaozhiAI,
@@ -183,9 +179,9 @@ void handle_settings_key_long()
         settings_navigation_store(navigation);
         if (save_work_page_order()) {
             active_work_page_store(first_enabled_work_page());
-            set_settings_feedback(kSettingsOrderExitSavedFeedback, kSettingsOrderExitFeedbackMs);
+            set_settings_feedback(tr(Str::FbOrderSaved), kSettingsOrderExitFeedbackMs);
         } else {
-            set_settings_feedback(kSettingsOrderExitSaveFailedFeedback, kSettingsOrderExitFeedbackMs);
+            set_settings_feedback(tr(Str::FbSaveFailed), kSettingsOrderExitFeedbackMs);
         }
         reset_settings_confirmation();
         notify_ui_task();

@@ -1,5 +1,6 @@
 // 处理小智激活配置恢复、首次绑定和激活响应应用。
 #include "xiaozhi_activation_flow.h"
+#include "i18n.h"
 
 #include "xiaozhi_activation_client.h"
 #include "xiaozhi_activation_response_parser.h"
@@ -16,13 +17,6 @@
 namespace {
 
 constexpr const char *kTag = "WeatherClock";
-constexpr const char *kActivatingStatus = "正在连接小智服务";
-constexpr const char *kBindingStatus = "请绑定设备";
-constexpr const char *kReadyStatus = "等待唤醒词";
-constexpr const char *kErrorStatus = "小智服务不可用";
-constexpr const char *kBoundDetail = "说出唤醒词即可开始对话";
-constexpr const char *kActivationFailureDetail = "稍后将自动重试";
-constexpr const char *kBindingFallbackDetail = "请在小智服务中输入绑定 ID";
 
 std::atomic<bool> s_activation_scratch_in_use{false};
 XiaozhiActivationScratch *s_activation_scratch = nullptr;
@@ -91,14 +85,14 @@ bool apply_activation_response(const XiaozhiActivationResponse &response)
     if (!document.parse(response.data, response.len)) {
         return false;
     }
-    const char *detail = document.message() ? document.message() : kBindingFallbackDetail;
+    const char *detail = document.message() ? document.message() : tr(Str::XzBindingFallback);
     const char *binding_code = document.binding_code() ? document.binding_code() : "";
     const char *challenge_text = document.challenge() ? document.challenge() : "";
     // 未绑定响应可能同时携带 WebSocket 参数和绑定码。绑定码必须优先，
     // 否则把临时连接参数持久化后，下次启动会被误判成已经绑定。
     if (binding_code[0] != '\0') {
         xiaozhi_snapshot_set(kXiaozhiAiBinding,
-                             kBindingStatus,
+                             tr(Str::XzBindingStatus),
                              detail,
                              binding_code);
         xiaozhi_announce_binding_id_once(binding_code);
@@ -108,7 +102,7 @@ bool apply_activation_response(const XiaozhiActivationResponse &response)
     bool configured = xiaozhi_save_activation_config(document.websocket(),
                                                       challenge_text);
     if (configured) {
-        xiaozhi_snapshot_set(kXiaozhiAiReady, kReadyStatus, kBoundDetail);
+        xiaozhi_snapshot_set(kXiaozhiAiReady, tr(Str::XzReadyStatus), tr(Str::XzBoundDetail));
         ESP_LOGI(kTag, "xiaozhi device binding confirmed");
     }
     return configured;
@@ -126,17 +120,17 @@ void xiaozhi_activate_or_restore_session()
                                       token,
                                       sizeof(token),
                                       &version)) {
-        xiaozhi_snapshot_set(kXiaozhiAiReady, kReadyStatus, kBoundDetail);
+        xiaozhi_snapshot_set(kXiaozhiAiReady, tr(Str::XzReadyStatus), tr(Str::XzBoundDetail));
         return;
     }
     xiaozhi_snapshot_set(kXiaozhiAiActivating,
-                         kActivatingStatus,
-                         "正在请求设备绑定信息");
+                         tr(Str::XzActivating),
+                         tr(Str::XzRequestBinding));
     ActivationScratchLease scratch_lease;
     if (!scratch_lease) {
         xiaozhi_snapshot_set(kXiaozhiAiError,
-                             kErrorStatus,
-                             "小智内存不足，请稍后重试");
+                             tr(Str::XzErrorStatus),
+                             tr(Str::XzNoMemory));
         return;
     }
     XiaozhiActivationScratch *scratch = scratch_lease.get();
@@ -145,7 +139,7 @@ void xiaozhi_activate_or_restore_session()
     scratch_lease.reset();
     if (!activated) {
         xiaozhi_snapshot_set(kXiaozhiAiError,
-                             kErrorStatus,
-                             kActivationFailureDetail);
+                             tr(Str::XzErrorStatus),
+                             tr(Str::XzActivationFail));
     }
 }

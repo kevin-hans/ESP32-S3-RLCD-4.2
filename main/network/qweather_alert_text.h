@@ -5,7 +5,6 @@
 
 #include <stddef.h>
 
-inline constexpr char kWeatherAlertSuffix[] = "预警";
 
 const char *warning_color_name(const char *code);
 int warning_color_rank(const char *code);

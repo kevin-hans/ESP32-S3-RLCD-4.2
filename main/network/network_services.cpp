@@ -1,10 +1,14 @@
 // 调度 NTP、天气、预警、每日文字和 OTA 等联网同步流程。
 #include "network_sync_task.h"
+#include "i18n.h"
 
 #include "app_event_group.h"
 #include "app_metadata.h"
 #include "battery_runtime_state.h"
 #include "daily_saying_state.h"
+#include "dashboard_feed.h"
+#include "xiaozhi_ai.h"
+#include "dashboard_state.h"
 #include "daily_saying_service.h"
 #include "ota_runtime_state.h"
 
@@ -53,10 +57,6 @@ static_assert(kNetworkBootSyncGateWarningMs > 0,
               "boot sync gate warning delay must be positive");
 static_assert(kNetworkDiagOtaLine == kNetworkDiagLineCount - 1,
               "network service diagnostics line mapping must match diagnostics line count");
-static constexpr const char *kNetworkDiagIpLocationWifiStartFailed = "IP定位: WiFi启动失败";
-static constexpr const char *kNetworkDiagIpLocationPowerLockUnavailable = "IP定位: 系统繁忙";
-static constexpr const char *kNetworkDiagIpLocationWifiConnectTimeout = "IP定位: WiFi连接超时";
-static constexpr const char *kNetworkSyncWeatherKeyMissing = "未配置 API Key";
 #define NETWORK_BOOT_REFRESH_SCHEDULED_FORMAT "boot network refresh scheduled: weather=%d saying=%d"
 #define NETWORK_BOOT_HTTPS_MEMORY_DEFERRED_FORMAT \
     "background boot HTTPS deferred: delay=%llds deferrals=%u internal_free=%u internal_largest=%u dma_largest=%u"
@@ -98,7 +98,8 @@ static NetworkSyncAvailability capture_network_runtime_availability()
     const NetworkCredentialsAvailability credentials = network_credentials_availability();
     return {
         credentials.wifi_configured,
-        credentials.weather_api_key_configured,
+        // 天气不再依赖和风天气密钥：没有密钥时改用 Open-Meteo，所以只要配置了 Wi-Fi 就允许同步天气。
+        credentials.wifi_configured,
         offline_mode_enabled_load(),
         battery_low_mode_load(),
     };
@@ -395,13 +396,14 @@ static void finish_failed_network_sync_session(
 
 static void execute_connected_sync_window(const NetworkSyncSchedule &schedule,
                                           const NetworkSyncRequestSnapshot &requests,
-                                          NetworkSyncRuntimeState &runtime)
+                                          NetworkSyncRuntimeState &runtime,
+                                          bool feed_due)
 {
     bool ntp_ok = false;
     bool weather_ok = false;
     bool weather_resource_deferred = false;
     bool saying_ok = false;
-    NetworkDisplayDmaGuard display_guard(schedule.weather_due || schedule.saying_due);
+    NetworkDisplayDmaGuard display_guard(schedule.weather_due || schedule.saying_due || feed_due);
     if (schedule.ntp_due) {
         if (perform_ntp_sync()) {
             ntp_ok = true;
@@ -426,6 +428,12 @@ static void execute_connected_sync_window(const NetworkSyncSchedule &schedule,
     }
     if (schedule.saying_due) {
         saying_ok = perform_daily_saying_update();
+        settle_between_network_operations(feed_due);
+    }
+    if (feed_due) {
+        time_t feed_now = 0;
+        time(&feed_now);
+        (void)perform_dashboard_feed_update(feed_now, dashboard_news_enabled());
     }
     runtime.boot_weather_due = network_boot_weather_due_after_update(
         runtime.boot_weather_due,
@@ -467,11 +475,11 @@ static void execute_network_diagnostics_window()
     NetworkAwakeLockGuard awake_lock;
     network_diag_begin();
     if (!awake_lock.locked()) {
-        set_network_diag_unavailable(kNetworkDiagIpLocationPowerLockUnavailable);
+        set_network_diag_unavailable(tr(Str::NetDiagIpLocBusy));
     } else if (!start_wifi_radio(false)) {
-        set_network_diag_unavailable(kNetworkDiagIpLocationWifiStartFailed);
+        set_network_diag_unavailable(tr(Str::NetDiagIpLocWifiStartFailed));
     } else if (!wait_for_wifi_connected(kNetworkWifiConnectTimeoutMs)) {
-        set_network_diag_unavailable(kNetworkDiagIpLocationWifiConnectTimeout);
+        set_network_diag_unavailable(tr(Str::NetDiagIpLocWifiTimeout));
     } else {
         run_network_diagnostic_checks();
     }
@@ -598,7 +606,7 @@ void network_sync_task(void *)
         if (requests.weather_due() && !runtime.have_weather_key) {
             if (requests.manual_weather) {
                 finish_settings_sync_and_clear_bit(kSettingsSyncWeather,
-                                                   kNetworkSyncWeatherKeyMissing,
+                                                   tr(Str::NetSyncNoWifi),
                                                    kManualWeatherSyncBit);
             }
             if (requests.visible_weather) {
@@ -677,12 +685,18 @@ void network_sync_task(void *)
             finish_low_battery_network_requests(requests);
         }
 
-        if (!schedule.ntp_due && !schedule.weather_due && !schedule.saying_due) {
+        // 看板的行情/新闻按自己的节奏到期，只在系统时间有效时联网。
+        time_t feed_next_at = 0;
+        const bool feed_due = time_valid && !requests.provisioning &&
+                              dashboard_feed_due(now, dashboard_news_enabled(), &feed_next_at);
+
+        if (!schedule.ntp_due && !schedule.weather_due && !schedule.saying_due && !feed_due) {
             uint32_t wait_ms = network_idle_wait_ms(
                 now,
                 schedule.next_boot_due_at,
                 sync_runtime.next_ntp_retry_at,
-                sync_runtime.next_daily_ntp_at);
+                sync_runtime.next_daily_ntp_at,
+                feed_next_at);
             const uint32_t wifi_stop_retry_wait_ms =
                 wifi_idle_stop_retry_delay_ms(
                     sync_runtime.wifi_stop_retry_failures);
@@ -707,6 +721,34 @@ void network_sync_task(void *)
             continue;
         }
         if (automatic_boot_refresh_page_disabled(schedule, requests)) {
+            continue;
+        }
+
+        // 小智（首页常驻待唤醒或小智页）已经占着 Wi-Fi 连接且不允许关闭射频时，直接复用这条连接联网：
+        // 再走“开射频-等连接-关射频”会因小智拒绝关闭而被运行态变化反复打断，形成空转，天气永远取不到。
+        if (!requests.provisioning && xiaozhi_ai_network_keepalive_active() &&
+            (app_event_group_get_bits() & kWifiConnectedBit) != 0) {
+            ESP_LOGI(TAG,
+                     "network sync over Xiaozhi-held link: ntp=%d weather=%d saying=%d feed=%d",
+                     schedule.ntp_due,
+                     schedule.weather_due,
+                     schedule.saying_due,
+                     feed_due);
+            // 对话进行中（聆听/播报）不联网：HTTPS 与 TLS 会和语音流抢 CPU、内存和 Wi-Fi，播放会出现爆音/杂音。
+            const int voice_state = xiaozhi_ai_activity_snapshot_load().state;
+            if (voice_state == kXiaozhiAiListening || voice_state == kXiaozhiAiSpeaking) {
+                vTaskDelay(pdMS_TO_TICKS(5000));
+                continue;
+            }
+            NetworkAwakeLockGuard link_lock;
+            if (link_lock.locked()) {
+                execute_connected_sync_window(schedule, requests, sync_runtime, feed_due);
+                stagger_boot_saying_after_weather(schedule,
+                                                  sync_runtime.boot_saying_due,
+                                                  &sync_runtime.boot_saying_due_at);
+            } else {
+                wait_for_network_sync_event(kNetworkShortRetryWaitMs);
+            }
             continue;
         }
 
@@ -771,7 +813,8 @@ void network_sync_task(void *)
             }
             execute_connected_sync_window(schedule,
                                           requests,
-                                          sync_runtime);
+                                          sync_runtime,
+                                          feed_due);
             stagger_boot_saying_after_weather(schedule,
                                               sync_runtime.boot_saying_due,
                                               &sync_runtime.boot_saying_due_at);

@@ -2,7 +2,7 @@
 #pragma once
 
 inline constexpr int kSettingsPrimaryCount = 4;
-inline constexpr int kSettingsSecondaryMaxCount = 7;
+inline constexpr int kSettingsSecondaryMaxCount = 8;
 inline constexpr int kSettingsLabelCount =
     kSettingsPrimaryCount + kSettingsSecondaryMaxCount;
 
@@ -25,8 +25,10 @@ inline constexpr int kDisplaySettingsOrderItem = 1;
 inline constexpr int kDisplaySettingsXiaozhiAutoReturnItem = 2;
 inline constexpr int kDisplaySettingsAlarmItem = 3;
 inline constexpr int kDisplaySettingsGalleryRotationItem = 4;
+inline constexpr int kDisplaySettingsLanguageItem = 5;
+inline constexpr int kDisplaySettingsNewsItem = 6;
 inline constexpr int kDisplaySettingsSecondaryCount =
-    kDisplaySettingsGalleryRotationItem + 1;
+    kDisplaySettingsNewsItem + 1;
 inline constexpr int kDisplaySettingsGridItemCount =
     kDisplaySettingsSecondaryCount;
 
@@ -60,9 +62,14 @@ static_assert(kSettingsPrimarySystem + 1 == kSettingsPrimaryCount,
 static_assert(kDisplaySettingsXiaozhiAutoReturnItem + 1 ==
                   kDisplaySettingsAlarmItem,
               "Xiaozhi power saving must remain immediately above alarm");
-static_assert(kDisplaySettingsSecondaryCount ==
-                  kDisplaySettingsGalleryRotationItem + 1,
-              "display settings count must include gallery rotation");
+static_assert(kDisplaySettingsGalleryRotationItem + 1 == kDisplaySettingsLanguageItem,
+              "language must directly follow gallery rotation");
+static_assert(kDisplaySettingsLanguageItem + 1 == kDisplaySettingsNewsItem,
+              "news must directly follow language");
+static_assert(kDisplaySettingsSecondaryCount == kDisplaySettingsNewsItem + 1,
+              "display settings count must include the news item");
+static_assert(kDisplaySettingsSecondaryCount <= kSettingsSecondaryMaxCount,
+              "display settings must fit the secondary slots");
 static_assert(kDisplaySettingsGridItemCount == kDisplaySettingsSecondaryCount,
               "all display settings items use the compact grid");
 static_assert(kSystemSettingsGridItemCount < kSystemSettingsSecondaryCount,

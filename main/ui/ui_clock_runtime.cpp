@@ -5,6 +5,7 @@
 #include "status_gif_contract.h"
 #include "ui_clock_surface_objects.h"
 #include "ui_clock_time.h"
+#include "ui_dashboard.h"
 #include "ui_dseg_clock.h"
 #include "ui_draw_cache.h"
 #include "ui_progress.h"
@@ -114,19 +115,23 @@ bool update_time_ui(const struct tm &local,
         return false;
     }
     remember_clock_runtime_update(time_snapshot, active_work_page);
-    if (clock_page_active) {
-        changed |= update_clock_minute_canvas(time_snapshot, local);
-    }
-    if (clock_page_active &&
-        !low_battery_mode &&
-        local.tm_sec != s_last_ui_second) {
-        draw_second_canvas(local);
-        draw_status_gif_frame(local.tm_sec % STATUS_GIF_FRAME_COUNT);
-        update_progress_canvas(clock_surface_object_refs().second_progress_canvas,
-                               local.tm_sec + 1,
-                               &s_last_second_progress_filled);
-        s_last_ui_second = local.tm_sec;
-        changed = true;
+    if (clock_page_active && dashboard_active() && !setup_portal_active) {
+        changed |= update_dashboard(local, low_battery_mode, setup_portal_active);
+    } else {
+        if (clock_page_active) {
+            changed |= update_clock_minute_canvas(time_snapshot, local);
+        }
+        if (clock_page_active &&
+            !low_battery_mode &&
+            local.tm_sec != s_last_ui_second) {
+            draw_second_canvas(local);
+            draw_status_gif_frame(local.tm_sec % STATUS_GIF_FRAME_COUNT);
+            update_progress_canvas(clock_surface_object_refs().second_progress_canvas,
+                                   local.tm_sec + 1,
+                                   &s_last_second_progress_filled);
+            s_last_ui_second = local.tm_sec;
+            changed = true;
+        }
     }
 
     int date_page = (active_work_page == kWorkPageWeatherClock ||
