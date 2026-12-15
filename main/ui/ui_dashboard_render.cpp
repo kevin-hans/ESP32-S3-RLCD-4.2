@@ -559,6 +559,9 @@ void info_draw_quotes(lv_obj_t *c, const InfoView &v)
                 triangle(c, x + 10, y + 33, 5, (r.flags & kInfoRowUp) != 0);
             }
             text(c, x + 22, y + 25, 90, &zh_font_16, r.c2, kBlack, LV_TEXT_ALIGN_LEFT, true);
+            if (r.sub[0]) {
+                text(c, x + kInfoColW - 4 - 72, y + 25, 72, &zh_font_16, r.sub, kBlack, LV_TEXT_ALIGN_RIGHT);
+            }
             hline(c, x, x + kInfoColW - 4, y + kRowH - 3, 1);
         }
     }

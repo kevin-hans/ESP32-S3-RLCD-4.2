@@ -5,6 +5,7 @@
 
 #include "dashboard_alarm.h"
 #include "dashboard_feed.h"
+#include "market_session.h"
 #include "market_sync_policy.h"
 #include "dashboard_date.h"
 #include "dashboard_state.h"
@@ -32,6 +33,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 namespace {
 lv_obj_t *s_canvas = nullptr;
@@ -102,6 +104,45 @@ void until_text(int minutes, char *out, size_t out_len)
         fmt(out, out_len, tr(Str::DashUntilHM), minutes / 60, minutes % 60);
     } else {
         fmt(out, out_len, tr(Str::DashUntilM), minutes);
+    }
+}
+
+// 指数显示名按当前语言取；不认识的代码退回配置里的名字。
+const char *quote_name(const MarketSymbolEntry &entry)
+{
+    struct Known {
+        const char *symbol;
+        Str name;
+    };
+    static const Known kKnown[] = {
+        {"000001.SS", Str::MktNameSSE}, {"399001.SZ", Str::MktNameSZSE}, {"399006.SZ", Str::MktNameChiNext},
+        {"^HSI", Str::MktNameHSI},      {"^N225", Str::MktNameN225},     {"^GSPC", Str::MktNameSPX},
+        {"^IXIC", Str::MktNameIXIC},    {"^DJI", Str::MktNameDJI},
+    };
+    for (const Known &k : kKnown) {
+        if (strcasecmp(k.symbol, entry.symbol) == 0) {
+            return tr(k.name);
+        }
+    }
+    return entry.name;
+}
+
+// 该指数当前所处的交易时段文字（盘前/盘中/午休/盘后/休市）；无法判断时为空串。
+const char *quote_session_text(const MarketSymbolEntry &entry, const MarketQuote &quote, time_t now)
+{
+    switch (market_session_at(market_region_for_symbol(entry.symbol), now, static_cast<time_t>(quote.market_time))) {
+    case MarketSession::kPre:
+        return tr(Str::MktSessionPre);
+    case MarketSession::kOpen:
+        return tr(Str::MktSessionOpen);
+    case MarketSession::kLunch:
+        return tr(Str::MktSessionLunch);
+    case MarketSession::kPost:
+        return tr(Str::MktSessionPost);
+    case MarketSession::kClosed:
+        return tr(Str::MktSessionClosed);
+    default:
+        return "";
     }
 }
 
@@ -235,7 +276,7 @@ void fill_quotes(DashView &v, const DashboardClock &clock, int page)
         } else if (s_feed.quotes[i].change_pct < 0.0) {
             flags = kDashRowDown;
         }
-        add_row(v, s_feed.config.entries[i].name, price, unsigned_change, flags);
+        add_row(v, quote_name(s_feed.config.entries[i]), price, unsigned_change, flags);
     }
 }
 
@@ -776,7 +817,8 @@ void info_fill_quotes(InfoView *out, const DashboardClock &clock)
         } else if (s_feed.quotes[i].change_pct < 0.0) {
             flags = kInfoRowDown;
         }
-        info_add_row(out->col[seen / kDashRowsPerPage], s_feed.config.entries[i].name, price, unsigned_change, flags);
+        info_add_row(out->col[seen / kDashRowsPerPage], quote_name(s_feed.config.entries[i]), price, unsigned_change, flags,
+                     quote_session_text(s_feed.config.entries[i], s_feed.quotes[i], now));
         ++seen;
     }
 }

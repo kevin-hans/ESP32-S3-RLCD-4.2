@@ -43,7 +43,8 @@ constexpr const char *kSetAlarmDescription =
     "repeat is once (default, rings at the next occurrence then turns off), daily, weekdays (Monday to Friday), weekends, or custom; "
     "for custom, or when only days is given, days lists the weekdays with 1=Monday through 7=Sunday. "
     "Do not combine days with a repeat value other than custom. "
-    "The optional label is shown on screen when the alarm rings, so put what the alarm is for in it, such as 吃药. "
+    "The optional label is shown on screen when the alarm rings, so put what the alarm is for in it. "
+    "Write the label in the same language the user spoke the request in (for example 吃药 for Chinese, 薬を飲む for Japanese), never translate it into another language. "
     "Setting the same time and repeat again updates that alarm instead of adding a new one. "
     "To change an alarm, delete it and set a new one. Never claim an alarm was set unless the tool returned success.";
 constexpr const char *kDisableAlarmDescription =
@@ -55,7 +56,7 @@ constexpr const char *kDeleteAlarmDescription =
     "Delete one alarm by id, or every alarm with all=true. Provide exactly one of id or all. Get ids from self.alarm.list.";
 constexpr const char *kSetCountdownDescription =
     "Start a countdown reminder in seconds, for example 10 minutes is 600. Up to 4 countdowns can run at once. "
-    "The optional label is shown on screen when it finishes. "
+    "The optional label is shown on screen when it finishes; write it in the same language the user spoke in (for example 泡茶 for Chinese, お茶 for Japanese) and never translate it. "
     "Never use this tool for requests containing focus, 专注, 番茄钟, 集中, or ポモドーロ; those requests MUST use self.pomodoro.control.";
 constexpr const char *kCancelCountdownDescription =
     "Cancel one running countdown by id, or every countdown with all=true. Provide exactly one of id or all. Get ids from self.alarm.list.";

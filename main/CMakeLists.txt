@@ -165,6 +165,7 @@ idf_component_register(
         "network/dashboard_feed.cpp"
         "network/market_config.cpp"
         "network/market_sync_policy.cpp"
+        "network/market_session.cpp"
         "network/daily_saying_state.cpp"
         "network/daily_saying.cpp"
         "network/network_diagnostics.cpp"
