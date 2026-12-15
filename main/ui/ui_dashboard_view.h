@@ -23,6 +23,7 @@ struct DashViewRow {
     char c1[24] = {};               // 右对齐数值（价格 / 剩余天数 / 时间）
     char c2[16] = {};               // 附加（涨跌幅）
     uint8_t flags = 0;
+    uint8_t session = 0; // 行情交易时段：0 未知 1 盘前 2 盘中 3 午休 4 盘后 5 休市（与 MarketSession 同序）
 };
 
 struct DashViewForecast {

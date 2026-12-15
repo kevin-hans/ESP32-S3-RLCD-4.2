@@ -190,6 +190,32 @@ void draw_left_text_only(lv_obj_t *c, const DashView &v)
 }
 
 // ---------- 右侧 ----------
+// 行情交易时段小标记（7x7 像素）：实心圆=盘中，左半实心=盘前，右半实心=盘后，双竖线=午休，空心圆=休市。
+void draw_session_mark(lv_obj_t *c, int x, int y, int session)
+{
+    static const char *const kPre[7] = {"..###..", ".###.#.", "####..#", "####..#", "####..#", ".###.#.", "..###.."};
+    static const char *const kOpen[7] = {"..###..", ".#####.", "#######", "#######", "#######", ".#####.", "..###.."};
+    static const char *const kLunch[7] = {"..#.#..", "..#.#..", "..#.#..", "..#.#..", "..#.#..", "..#.#..", "..#.#.."};
+    static const char *const kPost[7] = {"..###..", ".#.###.", "#..####", "#..####", "#..####", ".#.###.", "..###.."};
+    static const char *const kClosed[7] = {"..###..", ".#...#.", "#.....#", "#.....#", "#.....#", ".#...#.", "..###.."};
+    const char *const *bits = nullptr;
+    switch (session) {
+    case 1: bits = kPre; break;
+    case 2: bits = kOpen; break;
+    case 3: bits = kLunch; break;
+    case 4: bits = kPost; break;
+    case 5: bits = kClosed; break;
+    default: return;
+    }
+    for (int row = 0; row < 7; ++row) {
+        for (int col = 0; col < 7; ++col) {
+            if (bits[row][col] == '#') {
+                fill(c, x + col, y + row, 1, 1, kBlack);
+            }
+        }
+    }
+}
+
 void draw_right_list(lv_obj_t *c, const DashView &v)
 {
     const int x = kSplitX + 8;
@@ -219,6 +245,10 @@ void draw_right_list(lv_obj_t *c, const DashView &v)
                 }
             }
             tx = x + 20;
+        }
+        if (r.session != 0) {
+            draw_session_mark(c, x, y + 5, r.session);
+            tx = x + 10;
         }
         const bool numeric = r.c1[0] != '\0';
         int name_w = kRight - tx - 6;

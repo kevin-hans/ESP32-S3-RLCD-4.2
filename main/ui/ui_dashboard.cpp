@@ -277,6 +277,11 @@ void fill_quotes(DashView &v, const DashboardClock &clock, int page)
             flags = kDashRowDown;
         }
         add_row(v, quote_name(s_feed.config.entries[i]), price, unsigned_change, flags);
+        if (v.row_count > 0) {
+            v.rows[v.row_count - 1].session = static_cast<uint8_t>(market_session_at(
+                market_region_for_symbol(s_feed.config.entries[i].symbol), now,
+                static_cast<time_t>(s_feed.quotes[i].market_time)));
+        }
     }
 }
 
