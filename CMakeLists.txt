@@ -7,3 +7,11 @@ set(EXTRA_COMPONENT_DIRS
     components/ExternLib/esp_codec_dev
     components/ExternLib/codec_board)
 project(weather_clock)
+
+# 把 LVGL 对象堆放到 PSRAM，不占用紧张的内部 / DMA 内存。
+idf_component_get_property(lvgl_lib lvgl__lvgl COMPONENT_LIB)
+target_include_directories(${lvgl_lib} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/components/app_bsp")
+target_compile_definitions(${lvgl_lib} PRIVATE
+    LV_MEM_SIZE=262144
+    LV_MEM_POOL_INCLUDE="lvgl_memory_pool.h"
+    LV_MEM_POOL_ALLOC=weather_clock_lvgl_pool)

@@ -59,3 +59,8 @@ CONFIG_LV_USE_SNAPSHOT=n
 
 # NTP: pool.ntp.org / ntp.aliyun.com / time.windows.com 三个服务器都配置，避免单个服务器不可达时一直超时
 CONFIG_LWIP_SNTP_MAX_SERVERS=3
+
+# 任务看门狗超时时重启而不是只报警（上游 v1.6.5）；NTP 启动随机延迟缩短到 500 ms（上游 v1.6.12）
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_LWIP_SNTP_STARTUP_DELAY=y
+CONFIG_LWIP_SNTP_MAXIMUM_STARTUP_DELAY=500

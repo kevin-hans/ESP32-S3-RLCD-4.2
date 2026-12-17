@@ -7,11 +7,26 @@
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 #include "lvgl_bsp.h"
+#include "lvgl_lock_health.h"
+#include "lvgl_memory_pool.h"
+#include <esp_system.h>
+#include <esp_attr.h>
+#include <assert.h>
+
+// 所有 LVGL 对象共用的 256 KB 固定 PSRAM 对象池，不占内部 RAM / DMA 内存（上游 v1.6.0，
+// 用来解决连续翻页后进设置可能因 LVGL 堆耗尽而崩溃的问题）。
+alignas(8) static EXT_RAM_BSS_ATTR uint8_t s_lvgl_pool[256 * 1024];
+extern "C" void *weather_clock_lvgl_pool(size_t size)
+{
+    assert(size == sizeof(s_lvgl_pool));
+    return s_lvgl_pool;
+}
 
 #define LVGL_BUFFER_ALLOCATION_FAILED_FORMAT "%s allocation failed bytes=%u psram_free=%u psram_largest=%u internal_free=%u dma_largest=%u"
 #define LVGL_DRAW_BUFFER_LOG_FORMAT "LVGL draw buffer: %dx%d rows x2, %u bytes each"
 static lv_disp_draw_buf_t disp_buf; 		// contains internal graphic buffer(s) called draw buffer(s)
 static lv_disp_drv_t disp_drv;      		// contains callback functions
+static LvglLockHealth lvgl_lock_health; // 持续拿不到 LVGL 锁时的恢复（上游 v1.6.5）
 static StaticSemaphore_t lvgl_mux_storage = {};
 static SemaphoreHandle_t lvgl_mux = NULL;
 static TaskHandle_t lvgl_task_handle = NULL;
@@ -106,11 +121,22 @@ bool Lvgl_lock(int timeout_ms)
         ESP_LOGW(TAG, "%s", kLvglLockBeforeInitLog);
         return false;
     }
-    const TickType_t timeout_ticks =
-        (timeout_ms == -1) ? portMAX_DELAY : pdMS_TO_TICKS(timeout_ms);
-    if (xSemaphoreTake(lvgl_mux, timeout_ticks) != pdTRUE) {
-        return false;
+    // 永久等待改成 1 秒一段；连续 60 秒没有任何一次成功取锁就判定界面卡死并重启。
+    const TickType_t timeout_ticks = pdMS_TO_TICKS(timeout_ms < 0 ? 1000 : timeout_ms);
+    while (xSemaphoreTake(lvgl_mux, timeout_ticks) != pdTRUE) {
+        if (lvgl_lock_health.failed(xTaskGetTickCount(), pdMS_TO_TICKS(60000))) {
+            const TaskHandle_t owner = xSemaphoreGetMutexHolder(lvgl_mux);
+            ESP_LOGE(TAG, "LVGL stalled 60s: caller=%s owner=%s internal=%u dma_largest=%u; restarting",
+                     pcTaskGetName(nullptr), owner ? pcTaskGetName(owner) : "none",
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
+            esp_restart();
+        }
+        if (timeout_ms >= 0) {
+            return false;
+        }
     }
+    lvgl_lock_health.progress();
     UpdateLvglTickLocked();
     return true;
 }
