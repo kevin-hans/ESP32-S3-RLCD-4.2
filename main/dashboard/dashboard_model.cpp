@@ -23,7 +23,7 @@ DashPlan dashboard_decide(const DashInput &in)
     const int64_t tick = in.now > 0 ? in.now / dwell : 0;
     plan.note_icon = in.note_unread;
 
-    // 左侧：时间没校准 > 橙红预警 > 倒计时最后一分钟 > 下一个闹钟。
+    // 左侧：时间没校准 > 橙红预警 > 倒计时最后一分钟 > 1 小时内的闹钟 > 待办 > 倒数日 > 更晚的闹钟。
     if (!in.time_valid) {
         plan.left = DashLeftMode::kNoTime;
     } else if (in.alert == DashAlertLevel::kSevere) {
@@ -31,6 +31,12 @@ DashPlan dashboard_decide(const DashInput &in)
     } else if (in.countdown_count > 0 && in.shortest_countdown_sec > 0 &&
                in.shortest_countdown_sec <= kDashCountdownLastSec) {
         plan.left = DashLeftMode::kCountdownLast;
+    } else if (in.has_next_alarm && in.next_alarm_minutes <= kDashAlarmSoonMin) {
+        plan.left = DashLeftMode::kNextAlarm; // 闹钟快响了：优先显示
+    } else if (!in.simple_mode && in.todo_undone > 0) {
+        plan.left = DashLeftMode::kTodoFocus;
+    } else if (!in.simple_mode && in.days_pages > 0) {
+        plan.left = DashLeftMode::kDaysFocus;
     } else if (in.has_next_alarm) {
         plan.left = DashLeftMode::kNextAlarm;
     } else {

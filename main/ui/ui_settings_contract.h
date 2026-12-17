@@ -27,8 +27,9 @@ inline constexpr int kDisplaySettingsAlarmItem = 3;
 inline constexpr int kDisplaySettingsGalleryRotationItem = 4;
 inline constexpr int kDisplaySettingsLanguageItem = 5;
 inline constexpr int kDisplaySettingsNewsItem = 6;
+inline constexpr int kDisplaySettingsPetItem = 7;
 inline constexpr int kDisplaySettingsSecondaryCount =
-    kDisplaySettingsNewsItem + 1;
+    kDisplaySettingsPetItem + 1;
 inline constexpr int kDisplaySettingsGridItemCount =
     kDisplaySettingsSecondaryCount;
 
@@ -66,8 +67,10 @@ static_assert(kDisplaySettingsGalleryRotationItem + 1 == kDisplaySettingsLanguag
               "language must directly follow gallery rotation");
 static_assert(kDisplaySettingsLanguageItem + 1 == kDisplaySettingsNewsItem,
               "news must directly follow language");
-static_assert(kDisplaySettingsSecondaryCount == kDisplaySettingsNewsItem + 1,
-              "display settings count must include the news item");
+static_assert(kDisplaySettingsNewsItem + 1 == kDisplaySettingsPetItem,
+              "pet character must directly follow news");
+static_assert(kDisplaySettingsSecondaryCount == kDisplaySettingsPetItem + 1,
+              "display settings count must include the pet item");
 static_assert(kDisplaySettingsSecondaryCount <= kSettingsSecondaryMaxCount,
               "display settings must fit the secondary slots");
 static_assert(kDisplaySettingsGridItemCount == kDisplaySettingsSecondaryCount,

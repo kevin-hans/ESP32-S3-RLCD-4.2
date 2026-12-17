@@ -418,6 +418,23 @@ bool dashboard_set_news_alt_source(bool alt)
     return dashboard_config_update(data.config);
 }
 
+uint8_t dashboard_pet_kind()
+{
+    ScopedSemaphoreLock lock(s_mutex);
+    return s_ready ? s_data.config.pet_kind : 0;
+}
+
+bool dashboard_set_pet_kind(uint8_t kind)
+{
+    if (kind >= kPetKindCount) {
+        return false;
+    }
+    DashboardData data;
+    dashboard_state_get(&data);
+    data.config.pet_kind = kind;
+    return dashboard_config_update(data.config);
+}
+
 bool dashboard_set_pet_name(const char *name)
 {
     DashboardData data;

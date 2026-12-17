@@ -9,6 +9,7 @@
 #include "housekeeping_wait_policy.h"
 #include "local_sensor_state.h"
 #include "ota_runtime_state.h"
+#include "rtc_services.h"
 #include "sensor_time.h"
 #include "task_notification_target.h"
 #include "ui_task_notify.h"
@@ -199,6 +200,7 @@ void housekeeping_task(void *)
         }
         if (app_tick_deadline_reached(now, next_battery)) {
             const bool was_low_battery = battery_status.low_battery_mode;
+            correct_system_time_from_rtc(); // 轻睡眠会让系统时间慢慢漂移，用 RTC 晶振定期校正（内部 10 分钟限频）
             ui_refresh_requested |= sample_battery();
             TickType_t after_battery = xTaskGetTickCount();
             battery_status = battery_runtime_status_load();

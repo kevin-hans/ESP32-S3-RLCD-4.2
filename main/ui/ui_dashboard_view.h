@@ -42,6 +42,7 @@ struct DashView {
     // 左侧
     char left_caption[kDashViewTextLen] = {};
     char left_big[12] = {};    // "23:00" / "0:48"
+    char left_big_unit[16] = {}; // 大数字右侧的单位（待办“项待办”、倒数日“天”）
     char left_line1[kDashViewTextLen] = {};
     char left_line2[kDashViewTextLen] = {};
     int chip_count = 0;
@@ -77,6 +78,8 @@ struct DashView {
     int mid_count = 0;
     // 底部右：宠物 + 喝水
     PetMood mood = PetMood::kNormal;
+    uint8_t pet_kind = 0;   // 0 小朋友 / 1 熊猫 / 2 兔子
+    uint8_t pet_frame = 0;  // 0/1：每分钟换一帧，团子的动作（挥手、扇风）据此摆动
     char pet_name[16] = {};
     int cups = 0;
     int cups_total = 8;

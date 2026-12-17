@@ -59,6 +59,9 @@ bool dashboard_news_enabled();
 bool dashboard_news_alt_source();
 bool dashboard_set_news_alt_source(bool alt);
 bool dashboard_set_pet_name(const char *name);
+// 首页小人造型：0 小朋友 / 1 熊猫 / 2 兔子。
+uint8_t dashboard_pet_kind();
+bool dashboard_set_pet_kind(uint8_t kind);
 
 // 喝水提醒：到点返回 true（调用方负责响一声），之后 60 秒内按 BOOT 记一杯。
 bool dashboard_water_reminder_check(const DashboardClock &clock);

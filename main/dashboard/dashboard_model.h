@@ -6,11 +6,14 @@
 inline constexpr int kDashDwellSec = 8;          // 每页停留
 inline constexpr int kDashRowsPerPage = 4;
 inline constexpr int kDashCountdownLastSec = 60; // 倒计时最后一分钟
+inline constexpr int kDashAlarmSoonMin = 60;    // 闹钟离响铃不到这么久时，左侧让位给闹钟
 
 enum class DashAlertLevel : uint8_t { kNone, kMinor, kSevere }; // 蓝/黄 -> 顶部条；橙/红 -> 占左半屏
 
 enum class DashLeftMode : uint8_t {
     kNextAlarm,     // 下一个闹钟 + 倒计时小标签
+    kTodoFocus,     // 待办：未完成数量 + 最紧要的一条
+    kDaysFocus,     // 最近的倒数日
     kNoAlarm,       // 没有闹钟：提示
     kCountdownLast, // 倒计时最后一分钟，放大显示
     kAlert,         // 橙/红预警
@@ -34,6 +37,8 @@ struct DashInput {
     bool has_next_alarm = false;
     int countdown_count = 0;
     int shortest_countdown_sec = 0; // 剩余最短的倒计时（秒），无倒计时时为 0
+    int next_alarm_minutes = 0;     // 下一个闹钟还有多少分钟（has_next_alarm 为真时有效）
+    int todo_undone = 0;            // 未完成待办数
     DashAlertLevel alert = DashAlertLevel::kNone;
     // 右侧列表
     int todo_pages = 0;   // 0 = 没有待办

@@ -14,7 +14,7 @@ DashboardConfig dashboard_config_default()
 
 bool dashboard_config_valid(const DashboardConfig &config)
 {
-    if (!world_clock_ids_valid(config.world_ids)) {
+    if (!world_clock_ids_valid(config.world_ids) || config.pet_kind >= kPetKindCount) {
         return false;
     }
     return config.pet_name[0] == '\0' || pet_name_valid(config.pet_name);
@@ -32,7 +32,8 @@ size_t dashboard_config_encode(const DashboardConfig &config, uint8_t *out, size
         out[pos++] = config.world_ids[i];
     }
     out[pos++] = static_cast<uint8_t>((config.simple_mode ? 1 : 0) | (config.news_enabled ? 2 : 0) |
-                                    (config.news_alt_source ? 4 : 0));
+                                    (config.news_alt_source ? 4 : 0) |
+                                    (config.pet_kind << 3));
     out[pos++] = static_cast<uint8_t>(name_len);
     memcpy(out + pos, config.pet_name, name_len);
     return pos + name_len;
@@ -49,12 +50,13 @@ bool dashboard_config_decode(const uint8_t *data, size_t length, DashboardConfig
         parsed.world_ids[i] = data[1 + i];
     }
     const uint8_t flags = data[1 + kWorldClockSlots];
-    if (flags > 7) {
+    if ((flags >> 3) >= kPetKindCount || flags > 0x1f) {
         return false;
     }
     parsed.simple_mode = (flags & 1) != 0;
     parsed.news_enabled = (flags & 2) != 0;
     parsed.news_alt_source = (flags & 4) != 0;
+    parsed.pet_kind = static_cast<uint8_t>(flags >> 3);
     const size_t name_len = data[header - 1];
     if (name_len > kPetNameMaxBytes || length != header + name_len) {
         return false;

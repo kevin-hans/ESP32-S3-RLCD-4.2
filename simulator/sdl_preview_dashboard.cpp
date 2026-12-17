@@ -291,6 +291,7 @@ void build_dashboard_preview(lv_obj_t *screen, const char *mode)
             SET(v.mid[i].value, times[i]);
         }
     }
+    v.pet_kind = is("panda") ? 1 : (is("rabbit") ? 2 : 0);
     if (is("hot")) {
         v.mood = PetMood::kHot;
     } else if (is("sleepy")) {

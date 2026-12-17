@@ -162,12 +162,13 @@ void test_config()
     c.simple_mode = true;
     c.news_enabled = true;
     c.news_alt_source = true;
+    c.pet_kind = 2;
     strlcpy(c.pet_name, "小橘猫咪", sizeof(c.pet_name));
     uint8_t buf[kDashConfigMaxBytes];
     const size_t n = dashboard_config_encode(c, buf, sizeof(buf));
     assert(n > 0 && n <= kDashConfigMaxBytes);
     DashboardConfig back;
-    assert(dashboard_config_decode(buf, n, &back) && back.simple_mode && back.news_enabled && back.news_alt_source &&
+    assert(dashboard_config_decode(buf, n, &back) && back.simple_mode && back.news_enabled && back.news_alt_source && back.pet_kind == 2 &&
            strcmp(back.pet_name, "小橘猫咪") == 0 && back.world_ids[2] == 8);
     DashboardConfig keep = back;
     assert(!dashboard_config_decode(buf, n - 1, &keep) && keep.simple_mode);
@@ -177,7 +178,9 @@ void test_config()
     buf[2] = 1; // 与第 1 个重复
     assert(!dashboard_config_decode(buf, n, &keep));
     buf[2] = 6;
-    buf[4] = 9; // 非法标志
+    buf[4] = 0x18; // 造型编号 3 不存在
+    assert(!dashboard_config_decode(buf, n, &keep));
+    buf[4] = 0x40; // 未定义的标志位
     assert(!dashboard_config_decode(buf, n, &keep));
     DashboardConfig bad = dashboard_config_default();
     strlcpy(bad.pet_name, "a\nb", sizeof(bad.pet_name)); // 含控制字符（名字缓冲只有 12 字节，过长会先被截断）

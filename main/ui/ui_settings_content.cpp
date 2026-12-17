@@ -135,6 +135,14 @@ void populate_settings_secondary_items(
         set_secondary_text(secondary_items,
                            kDisplaySettingsLanguageItem,
                            tr(Str::SettingsLanguage));
+        {
+            static const Str kPetKindNames[] = {Str::PetKindKid, Str::PetKindPanda, Str::PetKindRabbit};
+            const uint8_t kind = dashboard_pet_kind();
+            format_secondary_text(secondary_items,
+                                  kDisplaySettingsPetItem,
+                                  tr(Str::SettingsPetFmt),
+                                  tr(kPetKindNames[kind < kPetKindCount ? kind : 0]));
+        }
         format_secondary_text(secondary_items,
                               kDisplaySettingsNewsItem,
                               tr(Str::SettingsNewsFmt),

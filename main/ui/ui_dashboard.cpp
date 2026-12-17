@@ -340,6 +340,22 @@ void fill_upcoming(DashView &v, const DashboardClock &clock, int64_t now_us)
     }
 }
 
+// 左侧底部的倒计时小标签（最多 2 个）。
+void fill_countdown_chips(DashView &v, int64_t now_us)
+{
+    for (int i = 0; i < s_countdowns.count && v.chip_count < 2; ++i) {
+        const int64_t remaining = countdown_remaining_ms(s_countdowns.entries[i], now_us);
+        if (remaining <= 0) {
+            continue;
+        }
+        char name[24];
+        char clock_text[16];
+        dashboard_short_label(s_countdowns.entries[i].label, 3, name, sizeof(name));
+        dashboard_format_clock((remaining + 999) / 1000, clock_text, sizeof(clock_text));
+        fmt(v.chips[v.chip_count++], sizeof(v.chips[0]), "%s%s%s", name, name[0] ? " " : "", clock_text);
+    }
+}
+
 void fill_left(DashView &v, const DashPlan &plan, const DashNextAlarm &next, const DashboardClock &clock, int64_t now_us)
 {
     switch (plan.left) {
@@ -349,17 +365,45 @@ void fill_left(DashView &v, const DashPlan &plan, const DashNextAlarm &next, con
         fmt(v.left_big, sizeof(v.left_big), "%02d:%02d", next.hour, next.minute);
         alarm_line(next, v.left_line1, sizeof(v.left_line1));
         until_text(next.minutes_until, v.left_line2, sizeof(v.left_line2));
-        for (int i = 0; i < s_countdowns.count && v.chip_count < 2; ++i) {
-            const int64_t remaining = countdown_remaining_ms(s_countdowns.entries[i], now_us);
-            if (remaining <= 0) {
-                continue;
-            }
-            char name[24];
-            char clock_text[16];
-            dashboard_short_label(s_countdowns.entries[i].label, 3, name, sizeof(name));
-            dashboard_format_clock((remaining + 999) / 1000, clock_text, sizeof(clock_text));
-            fmt(v.chips[v.chip_count++], sizeof(v.chips[0]), "%s%s%s", name, name[0] ? " " : "", clock_text);
+        fill_countdown_chips(v, now_us);
+        break;
+    }
+    case DashLeftMode::kTodoFocus: {
+        // 未完成数量大字显示，下面是最紧要的一条（今天到期的排最前）。
+        TodoRow rows[kTodoRowsPerPage];
+        const int n = todo_page_rows(s_data.todo, clock.today, 0, rows);
+        put(v.left_caption, tr(Str::DashTodo));
+        fmt(v.left_line2, sizeof(v.left_line2), tr(Str::DashTodoDoneFmt), todo_done_count(s_data.todo), s_data.todo.count);
+        fmt(v.left_big, sizeof(v.left_big), "%d", todo_undone_count(s_data.todo));
+        put(v.left_big_unit, tr(Str::DashFocusTodoUnit));
+        if (n > 0 && rows[0].index >= 0) {
+            char text[kTodoTextMaxBytes + 1];
+            strlcpy(text, s_data.todo.items[rows[0].index].text, sizeof(text));
+            dashboard_truncate_chars(text, rows[0].kind == TodoRowKind::kDueToday ? 9 : 10);
+            fmt(v.left_line1, sizeof(v.left_line1), "%s%s", rows[0].kind == TodoRowKind::kDueToday ? "! " : "", text);
         }
+        fill_countdown_chips(v, now_us);
+        break;
+    }
+    case DashLeftMode::kDaysFocus: {
+        int order[kDaysMaxItems];
+        const int n = days_sorted_indices(s_data.days, clock.today, order);
+        put(v.left_caption, tr(Str::DashDays));
+        if (n > 0) {
+            const DaysItem &item = s_data.days.items[order[0]];
+            const int32_t left = days_remaining(item, clock.today);
+            char name[40];
+            dashboard_short_label(item.name, 6, name, sizeof(name));
+            put(v.left_caption, name);
+            fmt(v.left_big, sizeof(v.left_big), "%d", static_cast<int>(left > 0 ? left : 0));
+            put(v.left_big_unit, tr(Str::DashFocusDaysUnit));
+            fmt(v.left_line1, sizeof(v.left_line1), "%04u-%02u-%02u", static_cast<unsigned>(item.date / 10000),
+                static_cast<unsigned>(item.date / 100 % 100), static_cast<unsigned>(item.date % 100));
+            if (left <= 0) {
+                put(v.left_line2, tr(Str::DashDaysToday));
+            }
+        }
+        fill_countdown_chips(v, now_us);
         break;
     }
     case DashLeftMode::kNoAlarm:
@@ -595,6 +639,8 @@ bool update_dashboard(const struct tm &local, bool low_battery_mode, bool setup_
     in.time_valid = clock.valid;
     in.simple_mode = s_data.config.simple_mode;
     in.has_next_alarm = next.valid;
+    in.next_alarm_minutes = next.minutes_until;
+    in.todo_undone = todo_undone_count(s_data.todo);
     in.countdown_count = s_countdowns.count;
     int64_t shortest_ms = -1;
     for (int i = 0; i < s_countdowns.count; ++i) {
@@ -681,6 +727,8 @@ bool update_dashboard(const struct tm &local, bool low_battery_mode, bool setup_
     pet.local_hour = clock.hour;
     pet.time_valid = clock.valid;
     s_view.mood = pet_mood(pet);
+    s_view.pet_frame = static_cast<uint8_t>(clock.minute & 1);
+    s_view.pet_kind = s_data.config.pet_kind;
     put(s_view.pet_name, s_data.config.pet_name[0] ? s_data.config.pet_name : tr(Str::DashPetName));
     s_view.cups = s_data.water.cups;
     s_view.cups_total = kWaterDailyCups;

@@ -4,6 +4,7 @@
 #include "dashboard_text.h"
 #include "ui_fonts.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -156,6 +157,10 @@ void draw_left_next_alarm(lv_obj_t *c, const DashView &v)
     text(c, kMargin + 8, y, 100, &zh_font_16, v.left_caption);
     text(c, kMargin + 8, y, kSplitX - kMargin - 14, &zh_font_16, v.left_line2, kBlack, LV_TEXT_ALIGN_RIGHT);
     text(c, kMargin + 8, y + 15, 180, &dash_digits_48, v.left_big, kBlack, LV_TEXT_ALIGN_LEFT, true);
+    if (v.left_big_unit[0]) {
+        const int ux = kMargin + 8 + text_width(&dash_digits_48, v.left_big) + 6;
+        text(c, ux, y + 45, kSplitX - 6 - ux, &zh_font_16, v.left_big_unit, kBlack, LV_TEXT_ALIGN_LEFT, true);
+    }
     text(c, kMargin + 10, y + 62, 170, &zh_font_16, v.left_line1, kBlack, LV_TEXT_ALIGN_LEFT, true);
     for (int i = 0; i < v.chip_count && i < 2; ++i) {
         const int x = kMargin + 4 + i * 93;
@@ -386,11 +391,23 @@ void circle(lv_obj_t *c, int cx, int cy, int r, int bw, bool filled)
     lv_canvas_draw_rect(c, cx - r, cy - r, r * 2 + 1, r * 2 + 1, &d);
 }
 
-void seg(lv_obj_t *c, int x0, int y0, int x1, int y1, int w = 2)
+// 实心圆盘（可指定颜色，白色用来盖住后面的图形）。
+void disc(lv_obj_t *c, int cx, int cy, int r, lv_color_t color)
+{
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.radius = LV_RADIUS_CIRCLE;
+    d.bg_color = color;
+    d.bg_opa = LV_OPA_COVER;
+    d.border_width = 0;
+    lv_canvas_draw_rect(c, cx - r, cy - r, r * 2 + 1, r * 2 + 1, &d);
+}
+
+void seg(lv_obj_t *c, int x0, int y0, int x1, int y1, int w = 2, lv_color_t color = kBlack)
 {
     lv_draw_line_dsc_t d;
     lv_draw_line_dsc_init(&d);
-    d.color = kBlack;
+    d.color = color;
     d.width = w;
     d.round_start = 1;
     d.round_end = 1;
@@ -398,66 +415,233 @@ void seg(lv_obj_t *c, int x0, int y0, int x1, int y1, int w = 2)
     lv_canvas_draw_line(c, pts, 2, &d);
 }
 
-// 团子是一头小鲸鱼，面朝左：圆润的身体、上翘的尾巴、头顶喷水；表情随情绪变化。
-void draw_whale(lv_obj_t *c, PetMood mood, int cx, int cy)
+// 团子有三种造型（0 小朋友 / 1 熊猫 / 2 兔子），动作和表情完全一样，只换头和配色：头发、刘海、呆毛、表情和手脚齐全，动作随场景变化——
+// 平时挥手；开心举手欢呼；口渴端着空杯子吐舌头；热了扇扇子流汗；困了戴睡帽打瞌睡；专注时戴眼镜看书。
+// frame_no（0/1）每分钟切换一次，让挥手和扇风有个摆动。by 是脚底的纵坐标。
+void draw_kid(lv_obj_t *c, PetMood mood, int frame_no, int kind, int cx, int by)
 {
-    // 身体
-    frame(c, cx - 36, cy - 14, 62, 36, 2, 18);
-    // 尾巴：细尾柄 + 两片尾鳍
-    seg(c, cx + 25, cy + 6, cx + 33, cy + 1, 2);
-    seg(c, cx + 33, cy + 1, cx + 42, cy - 8, 2);
-    seg(c, cx + 33, cy + 1, cx + 44, cy + 5, 2);
-    // 胸鳍
-    seg(c, cx - 6, cy + 20, cx + 2, cy + 27, 2);
-    // 肚皮纹
-    seg(c, cx - 22, cy + 15, cx - 8, cy + 15, 1);
-    seg(c, cx - 4, cy + 15, cx + 8, cy + 15, 1);
-    // 喷水（困的时候不喷）
-    if (mood != PetMood::kSleepy) {
-        seg(c, cx - 18, cy - 14, cx - 18, cy - 22, 2);
-        seg(c, cx - 18, cy - 22, cx - 26, cy - 28, 2);
-        seg(c, cx - 18, cy - 22, cx - 10, cy - 28, 2);
-        circle(c, cx - 18, cy - 28, 1, 0, true);
+    const bool kid = kind == 0;
+    const bool panda = kind == 1;
+    const bool rabbit = kind == 2;
+    const lv_color_t ink = panda ? kWhite : kBlack; // 熊猫的眼睛长在黑眼圈里，要画成白色
+    const int hy = by - 41; // 头的圆心
+    const int sy = by - 26; // 肩膀高度
+    // ---- 腿和鞋 ----
+    seg(c, cx - 5, by - 12, cx - 5, by - 5, 3);
+    seg(c, cx + 5, by - 12, cx + 5, by - 5, 3);
+    fill(c, cx - 11, by - 5, 10, 5, kBlack);
+    fill(c, cx + 1, by - 5, 10, 5, kBlack);
+    // ---- 身体（带条纹的衣服）----
+    frame(c, cx - 10, by - 29, 20, 18, 2, 7);
+    if (kid) {
+        hline(c, cx - 8, cx + 7, by - 23, 1);
+        hline(c, cx - 8, cx + 7, by - 18, 1);
+    } else if (panda) {
+        circle(c, cx, by - 20, 5, 1, false); // 白白的大肚皮
+    } else {
+        circle(c, cx, by - 20, 3, 1, false); // 兔子的小肚脐毛球
     }
-    // 眼睛
-    const int ex = cx - 22;
-    const int ey = cy - 3;
+    // ---- 手臂 ----
+    int lhx = cx - 16, lhy = by - 15; // 左手默认垂下
+    int rhx = cx + 16, rhy = by - 15;
     switch (mood) {
-    case PetMood::kHappy:
-        seg(c, ex - 4, ey + 2, ex, ey - 2, 2);
-        seg(c, ex, ey - 2, ex + 4, ey + 2, 2);
+    case PetMood::kHappy: // 举手欢呼
+        lhx = cx - 17;
+        lhy = by - 39;
+        rhx = cx + 17;
+        rhy = by - 39;
         break;
-    case PetMood::kSleepy:
-        seg(c, ex - 4, ey, ex + 4, ey, 2);
+    case PetMood::kThirsty: // 右手端着空杯子
+        rhx = cx + 17;
+        rhy = by - 22;
+        break;
+    case PetMood::kHot: // 右手拿扇子
+        rhx = cx + 17;
+        rhy = by - 27;
+        break;
+    case PetMood::kFocus: // 双手捧书
+        lhx = cx - 9;
+        lhy = by - 19;
+        rhx = cx + 9;
+        rhy = by - 19;
+        break;
+    case PetMood::kSleepy: // 手臂软软垂着
+        lhx = cx - 14;
+        lhy = by - 13;
+        rhx = cx + 14;
+        rhy = by - 13;
+        break;
+    default: // 平时：右手挥一挥
+        rhx = cx + 17;
+        rhy = frame_no ? by - 36 : by - 31;
+        break;
+    }
+    seg(c, cx - 10, sy, lhx, lhy, 3);
+    seg(c, cx + 10, sy, rhx, rhy, 3);
+    circle(c, lhx, lhy, 2, 0, true);
+    circle(c, rhx, rhy, 2, 0, true);
+    // ---- 耳朵（画在头后面）----
+    if (panda) {
+        circle(c, cx - 11, hy - 11, 5, 0, true);
+        circle(c, cx + 11, hy - 11, 5, 0, true);
+    } else if (rabbit) {
+        const int tilt = mood == PetMood::kSleepy ? 5 : 0; // 困了耳朵耷拉下来
+        if (tilt) {
+            seg(c, cx - 6, hy - 12, cx - 17, hy - 4, 5);
+            seg(c, cx + 6, hy - 12, cx + 17, hy - 4, 5);
+        } else {
+            frame(c, cx - 10, hy - 31, 8, 20, 2, 4);
+            frame(c, cx + 3, hy - 31, 8, 20, 2, 4);
+            vline(c, cx - 7, hy - 27, hy - 17, 1);
+            vline(c, cx + 6, hy - 27, hy - 17, 1);
+        }
+    }
+    // ---- 头 ----
+    disc(c, cx, hy, 14, kWhite); // 先铺白底，盖住耳朵伸进头里的部分
+    circle(c, cx, hy, 14, 2, false);
+    // 头发：头顶一圈黑色，下缘是三撮刘海（只有小朋友有）
+    for (int dy = -14; kid && dy <= -6; ++dy) {
+        const int half = static_cast<int>(sqrtf(static_cast<float>(196 - dy * dy)));
+        fill(c, cx - half, hy + dy, half * 2 + 1, 1, kBlack);
+    }
+    for (int k = 0; kid && k < 3; ++k) {
+        const int fx = cx - 8 + k * 7;
+        fill(c, fx - 2, hy - 5, 5, 1, kBlack);
+        fill(c, fx - 1, hy - 4, 3, 1, kBlack);
+        fill(c, fx, hy - 3, 1, 1, kBlack);
+    }
+    if (mood == PetMood::kSleepy && !rabbit) {
+        // 睡帽：黑色小三角 + 帽顶小球
+        triangle(c, cx + 2, hy - 15, 5, true);
+        circle(c, cx + 2, hy - 21, 2, 0, true);
+    } else if (kid) {
+        // 呆毛
+        seg(c, cx + 1, hy - 14, cx - 1, hy - 18, 2);
+        seg(c, cx - 1, hy - 18, cx + 3, hy - 21, 2);
+    }
+    // ---- 眼睛 ----
+    const int ey = hy + 2;
+    const int ex = 6;
+    if (panda) {
+        disc(c, cx - ex, ey + 1, 4, kBlack); // 黑眼圈
+        disc(c, cx + ex, ey + 1, 4, kBlack);
+        fill(c, cx - 1, hy + 5, 3, 2, kBlack); // 鼻子
+    } else if (rabbit) {
+        fill(c, cx - 1, hy + 5, 3, 2, kBlack); // 粉鼻子
+    }
+    switch (mood) {
+    case PetMood::kHappy: // ^ ^
+        seg(c, cx - ex - 3, ey + 1, cx - ex, ey - 2, 2, ink);
+        seg(c, cx - ex, ey - 2, cx - ex + 3, ey + 1, 2, ink);
+        seg(c, cx + ex - 3, ey + 1, cx + ex, ey - 2, 2, ink);
+        seg(c, cx + ex, ey - 2, cx + ex + 3, ey + 1, 2, ink);
+        break;
+    case PetMood::kSleepy: // 闭眼
+        seg(c, cx - ex - 3, ey, cx - ex + 3, ey, 2, ink);
+        seg(c, cx + ex - 3, ey, cx + ex + 3, ey, 2, ink);
+        break;
+    case PetMood::kHot: // > <
+        seg(c, cx - ex - 3, ey - 3, cx - ex + 2, ey, 2, ink);
+        seg(c, cx - ex + 2, ey, cx - ex - 3, ey + 3, 2, ink);
+        seg(c, cx + ex + 3, ey - 3, cx + ex - 2, ey, 2, ink);
+        seg(c, cx + ex - 2, ey, cx + ex + 3, ey + 3, 2, ink);
+        break;
+    case PetMood::kFocus: // 眼镜
+        circle(c, cx - ex, ey, panda ? 6 : 5, 2, false);
+        circle(c, cx + ex, ey, panda ? 6 : 5, 2, false);
+        seg(c, cx - ex + 5, ey, cx + ex - 5, ey, 2);
+        fill(c, cx - ex, ey - 1, 2, 3, ink);
+        fill(c, cx + ex, ey - 1, 2, 3, ink);
+        break;
+    default: // 圆眼睛
+        fill(c, cx - ex - 1, ey - 2, 3, 5, ink);
+        fill(c, cx + ex - 1, ey - 2, 3, 5, ink);
+        break;
+    }
+    // 腮红
+    if (!panda && mood != PetMood::kSleepy && mood != PetMood::kFocus) {
+        const int bc = 2;
+        for (int i = 0; i < bc; ++i) {
+            seg(c, cx - 12 + i * 2, hy + 8, cx - 10 + i * 2, hy + 6, 1);
+            seg(c, cx + 8 + i * 2, hy + 8, cx + 10 + i * 2, hy + 6, 1);
+        }
+    }
+    // ---- 嘴 ----
+    const int my = hy + 9;
+    switch (mood) {
+    case PetMood::kHappy: // 张大嘴笑
+        fill(c, cx - 4, my - 1, 9, 2, kBlack);
+        fill(c, cx - 3, my + 1, 7, 2, kBlack);
+        fill(c, cx - 2, my + 3, 5, 1, kBlack);
+        break;
+    case PetMood::kSleepy: // 小小的 o
+        circle(c, cx, my + 1, 2, 2, false);
+        break;
+    case PetMood::kThirsty: // 张嘴吐舌头
+        frame(c, cx - 4, my - 1, 9, 7, 2, 3);
+        fill(c, cx - 2, my + 3, 5, 3, kBlack);
+        break;
+    case PetMood::kHot: // 波浪嘴
+        seg(c, cx - 4, my + 1, cx - 2, my - 1, 2);
+        seg(c, cx - 2, my - 1, cx, my + 1, 2);
+        seg(c, cx, my + 1, cx + 2, my - 1, 2);
+        seg(c, cx + 2, my - 1, cx + 4, my + 1, 2);
         break;
     case PetMood::kFocus:
-        circle(c, ex, ey, 6, 2, false); // 眼镜
-        circle(c, ex, ey, 2, 0, true);
-        seg(c, ex + 6, ey, ex + 14, ey - 2, 2);
+        seg(c, cx - 2, my, cx + 2, my, 2);
+        break;
+    default: // 微笑
+        seg(c, cx - 3, my - 1, cx, my + 1, 2);
+        seg(c, cx, my + 1, cx + 3, my - 1, 2);
+        break;
+    }
+    // ---- 道具和情绪标记 ----
+    switch (mood) {
+    case PetMood::kThirsty: { // 空杯子 + 汗滴
+        frame(c, rhx - 4, rhy - 10, 9, 10, 2, 1);
+        hline(c, rhx - 3, rhx + 3, rhy - 4, 1); // 杯底剩一点点
+        circle(c, cx - 19, hy - 3, 2, 0, true);
+        seg(c, cx - 19, hy - 8, cx - 19, hy - 5, 1);
+        break;
+    }
+    case PetMood::kHot: { // 扇子 + 汗滴
+        const int fx = rhx + 3 + (frame_no ? 2 : -2);
+        const int fy = rhy - 9;
+        seg(c, rhx, rhy, fx, fy + 5, 2);
+        circle(c, fx, fy, 6, 2, false);
+        seg(c, fx - 3, fy - 2, fx + 3, fy - 2, 1);
+        seg(c, fx - 4, fy + 1, fx + 4, fy + 1, 1);
+        circle(c, cx - 19, hy - 3, 2, 0, true);
+        seg(c, cx - 19, hy - 8, cx - 19, hy - 5, 1);
+        circle(c, cx - 21, hy + 6, 1, 0, true);
+        break;
+    }
+    case PetMood::kFocus: { // 摊开的书（盖住身体前面）
+        fill(c, cx - 9, by - 27, 19, 11, kWhite);
+        frame(c, cx - 10, by - 28, 21, 12, 2, 1);
+        vline(c, cx, by - 27, by - 17, 1);
+        seg(c, cx - 7, by - 24, cx - 3, by - 24, 1);
+        seg(c, cx + 3, by - 24, cx + 7, by - 24, 1);
+        seg(c, cx - 7, by - 21, cx - 3, by - 21, 1);
+        seg(c, cx + 3, by - 21, cx + 7, by - 21, 1);
+        circle(c, lhx, lhy, 2, 0, true);
+        circle(c, rhx, rhy, 2, 0, true);
+        break;
+    }
+    case PetMood::kSleepy: // 打瞌睡
+        text(c, cx + 18, hy - 12, 12, &zh_font_16, "z", kBlack, LV_TEXT_ALIGN_LEFT, true);
+        text(c, cx + 26, hy - 26, 12, &zh_font_16, "Z", kBlack, LV_TEXT_ALIGN_LEFT, true);
+        break;
+    case PetMood::kHappy: // 音符和星光
+        // 音符（字库里没有 ♪，自己画：符头 + 符杆 + 符旗）
+        circle(c, cx + 24, hy - 8, 2, 0, true);
+        seg(c, cx + 26, hy - 8, cx + 26, hy - 20, 2);
+        seg(c, cx + 26, hy - 20, cx + 30, hy - 16, 2);
+        seg(c, cx - 26, hy - 12, cx - 26, hy - 4, 1);
+        seg(c, cx - 30, hy - 8, cx - 22, hy - 8, 1);
         break;
     default:
-        circle(c, ex, ey, 3, 0, true);
         break;
-    }
-    // 嘴
-    if (mood == PetMood::kHot || mood == PetMood::kThirsty) {
-        frame(c, cx - 34, cy + 6, 10, 8, 2, 4); // 张嘴
-        if (mood == PetMood::kThirsty) {
-            fill(c, cx - 31, cy + 10, 4, 4, kBlack); // 舌头
-        }
-    } else if (mood == PetMood::kSleepy) {
-        seg(c, cx - 33, cy + 9, cx - 26, cy + 9, 2);
-    } else {
-        seg(c, cx - 34, cy + 7, cx - 28, cy + 12, 2);
-        seg(c, cx - 28, cy + 12, cx - 20, cy + 8, 2);
-    }
-    // 情绪标记
-    if (mood == PetMood::kHot) {
-        circle(c, cx + 12, cy - 22, 3, 2, false); // 汗滴
-    } else if (mood == PetMood::kSleepy) {
-        text(c, cx + 20, cy - 32, 22, &zh_font_16, "z", kBlack, LV_TEXT_ALIGN_LEFT, true);
-    } else if (mood == PetMood::kHappy) {
-        text(c, cx + 14, cy - 34, 22, &zh_font_16, "♪", kBlack);
     }
 }
 
@@ -465,10 +649,8 @@ void draw_pet(lv_obj_t *c, const DashView &v)
 {
     const int x = kColB + 6;
     const int w = kRight - x;
-    frame(c, x + 22, kBottomY + 2, w - 44, 20, 2, 10);
-    text(c, x + 22, kBottomY + 3, w - 44, &zh_font_16, v.pet_name, kBlack, LV_TEXT_ALIGN_CENTER);
     if (v.show_cat) {
-        draw_whale(c, v.mood, x + w / 2 - 2, kBottomY + 56);
+        draw_kid(c, v.mood, v.pet_frame, v.pet_kind, x + w / 2 - 2, kBottomY + 84);
     }
     // 8 个水杯
     const int cup_w = 8;
@@ -667,6 +849,8 @@ void dashboard_render(lv_obj_t *canvas, const DashView &v)
     } else {
         switch (v.plan.left) {
         case DashLeftMode::kNextAlarm:
+        case DashLeftMode::kTodoFocus:
+        case DashLeftMode::kDaysFocus:
             draw_left_next_alarm(canvas, v);
             break;
         case DashLeftMode::kCountdownLast:

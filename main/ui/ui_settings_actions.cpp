@@ -426,6 +426,17 @@ void handle_display_settings_action(int selected)
                                         gallery_rotation_period_label(next));
         return;
     }
+    if (selected == kDisplaySettingsPetItem) {
+        // 循环切换首页小人造型：小朋友 -> 熊猫 -> 兔子。
+        static const Str kPetKindNames[] = {Str::PetKindKid, Str::PetKindPanda, Str::PetKindRabbit};
+        const uint8_t next = static_cast<uint8_t>((dashboard_pet_kind() + 1) % kPetKindCount);
+        if (!dashboard_set_pet_kind(next)) {
+            set_settings_feedback(tr(Str::FbSaveFailed), kSettingsFeedbackDefaultMs);
+            return;
+        }
+        set_formatted_settings_feedback(tr(Str::FbPetFmt), tr(kPetKindNames[next]));
+        return;
+    }
     if (selected == kDisplaySettingsNewsItem) {
         // 日语有两个源：关 -> ITmedia -> Yahoo! -> 关；中文只有开/关。
         const bool japanese = language_get() == Language::kJa;

@@ -2,11 +2,14 @@
 #include "rtc_services.h"
 
 #include "app_metadata.h"
+#include "alarm_services.h"
 #include "app_time_constants.h"
+#include "rtc_drift_policy.h"
 #include "i2c_equipment.h"
 #include "sensor_time.h"
 
 #include <esp_log.h>
+#include <esp_timer.h>
 
 #include <errno.h>
 #include <sys/time.h>
@@ -122,4 +125,42 @@ void sync_rtc_from_system_time()
                 local.tm_hour,
                 local.tm_min,
                 local.tm_sec);
+}
+
+void correct_system_time_from_rtc()
+{
+    static int64_t s_last_check_us = 0;
+    const int64_t now_us = esp_timer_get_time();
+    if (s_last_check_us != 0 && now_us - s_last_check_us < kRtcDriftCheckIntervalSec * 1000000LL) {
+        return;
+    }
+    s_last_check_us = now_us;
+
+    time_t system_epoch = time(nullptr);
+    struct tm system_local = {};
+    if (!localtime_r(&system_epoch, &system_local) || !is_tm_plausible(system_local)) {
+        return; // 系统时间还没校准：由启动流程从 RTC 恢复
+    }
+    rtcTimeStruct_t rtc_time = {};
+    Rtc_GetTime(&rtc_time);
+    if (!rtc_time_fields_in_range(rtc_time)) {
+        return;
+    }
+    struct tm tm_time = {};
+    copy_rtc_time_to_tm(rtc_time, &tm_time);
+    tm_time.tm_isdst = -1;
+    const time_t rtc_epoch = mktime(&tm_time);
+    if (rtc_epoch == (time_t)-1 || !rtc_drift_should_correct(rtc_epoch, system_epoch)) {
+        return;
+    }
+    // RTC 只有秒精度，读到的是当前秒的起点：补 0.5 秒使平均误差最小。
+    struct timeval fixed = {};
+    fixed.tv_sec = rtc_epoch;
+    fixed.tv_usec = 500000;
+    if (settimeofday(&fixed, nullptr) != 0) {
+        ESP_LOGW(TAG, RTC_SETTIME_FAILED_LOG_FORMAT, errno);
+        return;
+    }
+    ESP_LOGI(TAG, "system time corrected from RTC: drift %lld s", static_cast<long long>(rtc_epoch - system_epoch));
+    alarm_notify_time_changed();
 }

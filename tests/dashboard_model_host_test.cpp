@@ -86,12 +86,45 @@ void test_empty_and_simple()
     }
 }
 
+void test_left_focus_todo_and_days()
+{
+    DashInput in = base();
+    in.next_alarm_minutes = 61; // 闹钟还早：让位给待办
+    in.todo_undone = 2;
+    assert(at(in, 0).left == DashLeftMode::kTodoFocus);
+    in.next_alarm_minutes = 60; // 1 小时内的闹钟优先
+    assert(at(in, 0).left == DashLeftMode::kNextAlarm);
+    in.next_alarm_minutes = 300;
+    in.todo_undone = 0; // 没有待办：显示倒数日
+    in.days_pages = 1;
+    assert(at(in, 0).left == DashLeftMode::kDaysFocus);
+    in.days_pages = 0; // 都没有：回到更晚的闹钟
+    assert(at(in, 0).left == DashLeftMode::kNextAlarm);
+    in.has_next_alarm = false;
+    assert(at(in, 0).left == DashLeftMode::kNoAlarm);
+    // 简洁模式只显示闹钟。
+    in.has_next_alarm = true;
+    in.todo_undone = 3;
+    in.days_pages = 1;
+    in.simple_mode = true;
+    assert(at(in, 0).left == DashLeftMode::kNextAlarm);
+    in.simple_mode = false;
+    // 倒计时最后一分钟、预警仍压过待办。
+    in.countdown_count = 1;
+    in.shortest_countdown_sec = 30;
+    assert(at(in, 0).left == DashLeftMode::kCountdownLast);
+    in.alert = DashAlertLevel::kSevere;
+    assert(at(in, 0).left == DashLeftMode::kAlert);
+}
+
 void test_left_priority()
 {
     DashInput in = base();
     assert(at(in, 0).left == DashLeftMode::kNextAlarm);
     in.has_next_alarm = false;
+    in.days_pages = 0; // 有倒数日时左侧会显示倒数日，这里单独验证“什么都没有”
     assert(at(in, 0).left == DashLeftMode::kNoAlarm);
+    in.days_pages = 1;
     in.has_next_alarm = true;
     in.countdown_count = 1;
     in.shortest_countdown_sec = 61;
@@ -173,6 +206,7 @@ int main()
     test_takeover_choice();
     test_empty_and_simple();
     test_left_priority();
+    test_left_focus_todo_and_days();
     test_note_pin_and_alert();
     test_bottom_swap();
     test_edge_inputs();
